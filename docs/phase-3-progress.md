@@ -4,7 +4,7 @@ Status: complete on 2026-11-30, with one criterion deferred by the project owner
 
 - **Real-CV PII recall deferred to Phase 4.** No real CVs exist yet, so the 50-CV run and the PII recall below come from synthetic CVs. The project owner decided on 2026-11-30 to close Phase 3 on these results and measure recall on at least 30 real, hand-labelled CVs in Phase 4, when source-A CVs are collected and before any of them is annotated or used for training. If recall on real CVs is below 0.98, the detector is fixed and `preprocessing_version` is raised before labelling continues.
 - **Consent form published per deployment.** The project owner completes the placeholders of `consent-v1-draft` ([Appendix C draft](appendix-c-draft.md)) and publishes the form at `/admin/cv` with the approver's name; the API stores the approval with the form. The repository ships only the draft, so a new deployment accepts no uploads until its owner publishes a form.
-- **Verification:** all local checks pass, including Compose acceptance on 2026-11-05.
+- **Verification:** all local checks pass, including Compose acceptance on 2026-11-05. All four [hosted CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/46387136260) passed for commit `e1f96bb`, including the 50-CV synthetic gate and Compose acceptance.
 
 ## Decisions
 

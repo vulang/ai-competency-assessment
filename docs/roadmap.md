@@ -305,7 +305,7 @@ flowchart LR
 
 ### Phase 3 — Tiếp nhận CV, tiền xử lý và khử định danh
 
-**Trạng thái: Hoàn thành ngày 2026-11-30, có một tiêu chí được hoãn.** Recall PII và lượt 50 CV mới đo trên CV tổng hợp (recall 1,00 cho mọi loại); chủ dự án quyết định ngày 2026-11-30 chuyển phép đo trên ≥ 30 CV thật gán tay sang Phase 4, thực hiện trước khi gán nhãn hay dùng CV nguồn A. Phiếu đồng thuận do chủ dự án điền và xuất bản tại `/admin/cv` cho từng môi trường triển khai (người duyệt được lưu cùng phiếu); repo chỉ chứa bản nháp `consent-v1-draft` ([Phụ lục C dự thảo](appendix-c-draft.md)). Kiểm chứng Compose (`verify-stack.sh`) đạt cục bộ ngày 2026-11-05: CV đi qua cv-analyzer và MinIO thật, PII chỉ nằm trong schema `vault` và bucket `cv-raw`.
+**Trạng thái: Hoàn thành ngày 2026-11-30, có một tiêu chí được hoãn.** Recall PII và lượt 50 CV mới đo trên CV tổng hợp (recall 1,00 cho mọi loại); chủ dự án quyết định ngày 2026-11-30 chuyển phép đo trên ≥ 30 CV thật gán tay sang Phase 4, thực hiện trước khi gán nhãn hay dùng CV nguồn A. Phiếu đồng thuận do chủ dự án điền và xuất bản tại `/admin/cv` cho từng môi trường triển khai (người duyệt được lưu cùng phiếu); repo chỉ chứa bản nháp `consent-v1-draft` ([Phụ lục C dự thảo](appendix-c-draft.md)). Kiểm chứng Compose (`verify-stack.sh`) đạt cục bộ ngày 2026-11-05: CV đi qua cv-analyzer và MinIO thật, PII chỉ nằm trong schema `vault` và bucket `cv-raw`. Cả bốn job [CI trên GitHub](https://github.com/vulang/ai-competency-assessment/actions/runs/46387136260) đều đạt.
 
 Chi tiết: [phase-3-progress.md](phase-3-progress.md).
 
