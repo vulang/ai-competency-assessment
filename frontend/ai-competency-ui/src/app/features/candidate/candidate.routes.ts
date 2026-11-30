@@ -34,6 +34,10 @@ export const CANDIDATE_ROUTES: Routes = [
         loadComponent: () => import('./adaptive-runner/adaptive-runner.component').then(m => m.AdaptiveRunnerComponent)
       },
       {
+        path: 'cv',
+        loadComponent: () => import('./cv/candidate-cv.component').then(m => m.CandidateCvComponent)
+      },
+      {
         path: 'competency-profile',
         loadComponent: () => import('./competency-profile/competency-profile.component').then(m => m.CompetencyProfileComponent)
       },

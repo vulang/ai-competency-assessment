@@ -28,6 +28,9 @@ import { FeatureService } from '../../core/features/feature.service';
               <i class="bi bi-magic me-2"></i> AI Generator
            </a>
            <a routerLink="/admin/framework" routerLinkActive="active" class="nav-link text-white-50">CV framework</a>
+           <a routerLink="/admin/cv" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2">
+              <i class="bi bi-file-person me-2"></i> CV intake
+           </a>
            <a routerLink="/admin/questions/coverage" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
               <i class="bi bi-grid-3x3 me-2"></i> Bank coverage
            </a>
@@ -101,6 +104,10 @@ export const ADMIN_ROUTES: Routes = [
         {
             path: 'framework',
             loadComponent: () => import('./framework/cv-framework.component').then(m => m.CvFrameworkComponent)
+        },
+        {
+            path: 'cv',
+            loadComponent: () => import('./cv/cv-admin.component').then(m => m.CvAdminComponent)
         },
         {
             path: 'irt-analysis',

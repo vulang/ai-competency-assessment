@@ -24,6 +24,7 @@ import { FeatureService } from '../../../core/features/feature.service';
              <span *ngIf="isStartingAdaptive" class="spinner"></span>
              <i class="icon-magic"></i> Start Adaptive Test
           </button>
+          <button class="btn btn-outline" (click)="openCv()">My CV</button>
         </div>
         <p class="start-error" *ngIf="startError">{{ startError }}</p>
       </div>
@@ -115,6 +116,13 @@ import { FeatureService } from '../../../core/features/feature.service';
     }
     .btn-success:hover {
       background: #2f855a;
+    }
+    .btn-outline {
+      background: #fff;
+      color: #3182ce;
+      border: 1px solid #3182ce;
+      font-size: 1.1rem;
+      padding: 12px 24px;
     }
     .welcome-header p {
       color: #718096;
@@ -332,6 +340,10 @@ export class CandidateHomeComponent implements OnInit {
 
   viewResult(sessionId: string) {
     this.router.navigate(['/candidate/results', sessionId]);
+  }
+
+  openCv(): void {
+    this.router.navigate(['/candidate/cv']);
   }
 
   startStandardTest() {

@@ -1,0 +1,189 @@
+<div class="mb-4">
+    <h2 class="mb-1">CV intake</h2>
+    <p class="text-muted mb-0">
+        De-identified CVs, preprocessing quality and consent (thesis §2.4.3, §2.5). Original files, the account behind a
+        pseudonym and replaced values stay in the PII vault and are not shown here. Every read is logged with its purpose.
+    </p>
+</div>
+
+<div class="alert alert-danger" *ngIf="error()">{{ error() }}</div>
+<div class="alert alert-success" *ngIf="message()">{{ message() }}</div>
+<div class="alert alert-warning" *ngIf="forms().length && !activeForm()">
+    No consent form is published, so candidates cannot upload CVs yet. Complete the draft and record its approval under
+    Consent forms.
+</div>
+
+<div class="row g-3 mb-4" *ngIf="summary() as s">
+    <div class="col-sm-6 col-lg-3"><div class="card-common bg-white"><div class="text-muted small">CVs</div><div class="fs-4">{{ s.documents }}</div></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="card-common bg-white"><div class="text-muted small">Participants with a CV</div><div class="fs-4">{{ s.participants }}</div></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="card-common bg-white"><div class="text-muted small">Active consents</div><div class="fs-4">{{ s.activeConsents }}</div></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
+        <div class="text-muted small">By status</div>
+        <div class="small" *ngFor="let e of entries(s.byStatus)">{{ e[0] }}: {{ e[1] }}</div>
+    </div></div>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button class="nav-link" [class.active]="tab() === 'documents'" (click)="show('documents')">Documents</button></li>
+    <li class="nav-item"><button class="nav-link" [class.active]="tab() === 'consent'" (click)="show('consent')">Consent forms</button></li>
+    <li class="nav-item"><button class="nav-link" [class.active]="tab() === 'audit'" (click)="show('audit')">Audit log</button></li>
+</ul>
+
+<ng-container *ngIf="tab() === 'documents'">
+    <div class="card-common bg-white mb-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label" for="purpose">Purpose of access</label>
+                <select id="purpose" class="form-select" [value]="purpose()" (change)="purpose.set($any($event.target).value)">
+                    <option value="">Choose a purpose…</option>
+                    <option *ngFor="let p of purposes" [value]="p.code">{{ p.label }}</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="status">Status</label>
+                <select id="status" class="form-select" [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value)">
+                    <option value="">All</option>
+                    <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <button class="btn btn-primary" [disabled]="!purpose()" (click)="loadDocuments()">Load CVs</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-common bg-white mb-3" *ngIf="documents() as list">
+        <p class="text-muted" *ngIf="!list.length">No CVs match.</p>
+        <div class="table-responsive" *ngIf="list.length">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Pseudonym</th><th>Source</th><th>Status</th><th>Flags</th><th>Version</th><th>Replaced</th><th>Uploaded</th><th></th></tr></thead>
+                <tbody>
+                    <tr *ngFor="let d of list" [class.table-active]="detail()?.id === d.id">
+                        <td><code>{{ d.pseudoId | slice:0:8 }}</code></td>
+                        <td>{{ d.source }}<span *ngIf="d.isSynthetic"> (synthetic)</span></td>
+                        <td>{{ d.status }}<div class="small text-danger" *ngIf="d.errorCode">{{ errorText(d.errorCode, d.errorCode) }}</div></td>
+                        <td><span class="badge me-1" *ngFor="let f of d.qualityFlags" [class.bg-warning]="isBlocking(f)"
+                                [class.text-dark]="isBlocking(f)" [class.bg-secondary]="!isBlocking(f)" [title]="flagText[f] ?? f">{{ f }}</span></td>
+                        <td>{{ d.preprocessingVersion ?? '—' }}</td>
+                        <td class="small"><span *ngFor="let e of entries(d.piiCounts)" class="me-2">{{ e[0] }} {{ e[1] }}</span></td>
+                        <td class="small">{{ d.createdAt | date:'short' }}</td>
+                        <td class="text-nowrap">
+                            <button class="btn btn-sm btn-outline-primary me-1" *ngIf="d.status === 'Ready' || d.status === 'NeedsReview'" (click)="open(d)">View</button>
+                            <button class="btn btn-sm btn-outline-secondary me-1" *ngIf="d.status !== 'Pending' && d.status !== 'Processing'" (click)="reprocess(d)">Reprocess</button>
+                            <button class="btn btn-sm btn-link" (click)="showAudit(d.id)">Audit</button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card-common bg-white" *ngIf="detail() as d">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5 class="mb-0">CV <code>{{ d.pseudoId | slice:0:8 }}</code> · {{ d.preprocessingVersion }}</h5>
+            <button class="btn btn-sm btn-outline-secondary" (click)="detail.set(null)">Close</button>
+        </div>
+        <p class="small text-muted mb-2">
+            {{ d.format | uppercase }} · {{ d.text?.length ?? 0 }} characters ·
+            language {{ d.languages?.primary }}<span *ngIf="d.languages?.bilingual"> (bilingual)</span> ·
+            automatic inference {{ d.autoInferenceAllowed ? 'allowed' : 'refused' }} ·
+            {{ d.originalDeleted ? 'original deleted' : 'original kept until ' + (d.purgeAfter | date:'mediumDate') }}
+        </p>
+        <ul class="small" *ngIf="d.qualityFlags?.length">
+            <li *ngFor="let f of d.qualityFlags">{{ flagText[f] ?? f }}</li>
+        </ul>
+        <div class="mb-3" *ngFor="let b of blocks()">
+            <div class="small fw-semibold text-muted">{{ b.label }}<span *ngIf="b.heading"> · {{ b.heading }}</span> · {{ b.language }}</div>
+            <pre class="bg-light p-2 rounded mb-0" style="white-space: pre-wrap; font-family: inherit"><ng-container *ngFor="let part of tokenSegments(b.body)"><mark *ngIf="part.token">{{ part.text }}</mark><ng-container *ngIf="!part.token">{{ part.text }}</ng-container></ng-container></pre>
+        </div>
+    </div>
+</ng-container>
+
+<ng-container *ngIf="tab() === 'consent'">
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card-common bg-white">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0">Versions</h5>
+                    <button class="btn btn-sm btn-outline-primary" (click)="startNew()">New version</button>
+                </div>
+                <div class="list-group">
+                    <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between"
+                        *ngFor="let f of forms()" [class.active]="selectedForm()?.version === f.version" (click)="selectForm(f)">
+                        <span>{{ f.version }}</span>
+                        <span>
+                            <span class="badge bg-success" *ngIf="f.isActive">active</span>
+                            <span class="badge bg-secondary" *ngIf="f.status === 'Draft'">draft</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card-common bg-white mb-3">
+                <h5>{{ creating() ? 'New consent form' : selectedForm()?.version }}</h5>
+                <p class="small text-muted" *ngIf="selectedForm()?.status === 'Published'">
+                    Published {{ selectedForm()!.publishedAt | date:'mediumDate' }}, approved by {{ selectedForm()!.approvedBy }}.
+                    Published forms cannot change.
+                </p>
+                <div class="alert alert-warning small" *ngIf="placeholders(selectedForm())">
+                    This draft still has bracketed placeholders (researcher, institution, contact, end of study). Fill them in
+                    before publishing.
+                </div>
+                <form [formGroup]="consentForm" (ngSubmit)="saveForm()">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6"><label class="form-label" for="version">Version</label>
+                            <input id="version" class="form-control" formControlName="version" placeholder="consent-v1"></div>
+                        <div class="col-md-6"><label class="form-label" for="retention">Retention of originals (months)</label>
+                            <input id="retention" type="number" class="form-control" formControlName="retentionMonths"></div>
+                    </div>
+                    <label class="form-label" for="title">Title</label>
+                    <input id="title" class="form-control mb-2" formControlName="title">
+                    <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Language">
+                        <button type="button" class="btn" [class.btn-primary]="formLanguage() === 'vi'" [class.btn-outline-primary]="formLanguage() !== 'vi'" (click)="formLanguage.set('vi')">Tiếng Việt</button>
+                        <button type="button" class="btn" [class.btn-primary]="formLanguage() === 'en'" [class.btn-outline-primary]="formLanguage() !== 'en'" (click)="formLanguage.set('en')">English</button>
+                    </div>
+                    <textarea class="form-control mb-1" rows="16" formControlName="bodyVi" *ngIf="formLanguage() === 'vi'" aria-label="Vietnamese text"></textarea>
+                    <textarea class="form-control mb-1" rows="16" formControlName="bodyEn" *ngIf="formLanguage() === 'en'" aria-label="English text"></textarea>
+                    <p class="small text-muted">{{ '{' }}retention_months{{ '}' }} is replaced by the retention period when the form is shown.</p>
+                    <button class="btn btn-primary" type="submit" *ngIf="creating() || selectedForm()?.status === 'Draft'">Save draft</button>
+                </form>
+            </div>
+            <div class="card-common bg-white" *ngIf="!creating() && selectedForm()?.status === 'Draft'">
+                <h5>Record approval and publish</h5>
+                <form [formGroup]="approvalForm" (ngSubmit)="publishForm()">
+                    <label class="form-label" for="approvedBy">Approved by</label>
+                    <input id="approvedBy" class="form-control mb-2" formControlName="approvedBy" placeholder="Supervisor or ethics committee">
+                    <label class="form-label" for="approvalNotes">Notes</label>
+                    <input id="approvalNotes" class="form-control mb-3" formControlName="approvalNotes" placeholder="Reference, date">
+                    <button class="btn btn-success" type="submit" [disabled]="placeholders(selectedForm())">Publish</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</ng-container>
+
+<ng-container *ngIf="tab() === 'audit'">
+    <div class="card-common bg-white">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5 class="mb-0">Audit log</h5>
+            <button class="btn btn-sm btn-outline-secondary" (click)="loadAudit(null)">Latest entries</button>
+        </div>
+        <p class="small text-muted">Participants acting on their own data appear as “subject”, without their account.</p>
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Purpose</th><th>Pseudonym</th><th>Detail</th></tr></thead>
+                <tbody>
+                    <tr *ngFor="let a of audit()">
+                        <td class="small text-nowrap">{{ a.occurredAt | date:'medium' }}</td>
+                        <td>{{ a.actor }}</td>
+                        <td>{{ a.action }}</td>
+                        <td>{{ a.purpose }}</td>
+                        <td><code *ngIf="a.pseudoId">{{ a.pseudoId | slice:0:8 }}</code></td>
+                        <td class="small">{{ a.detail }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</ng-container>
