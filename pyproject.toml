@@ -1,5 +1,5 @@
 [tool.pytest.ini_options]
-testpaths = ["src/ml_service/tests", "src/question-generator/tests"]
+testpaths = ["src/ml_service/tests", "src/question-generator/tests", "src/cv_analyzer/tests"]
 
 [tool.ruff]
 target-version = "py311"
