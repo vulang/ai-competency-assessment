@@ -1,0 +1,94 @@
+<div class="cv-page">
+    <a routerLink="/candidate/home" class="back-link">← Back to assessments</a>
+    <h1>My CV</h1>
+    <p class="lead">
+        Upload your CV for the research study. Names, contact details and other identifying information are removed before
+        anyone reads it, and you can delete it at any time.
+    </p>
+
+    <div class="notice error" *ngIf="error()" role="alert">{{ error() }}</div>
+    <div class="notice success" *ngIf="message()" role="status">{{ message() }}</div>
+
+    <section class="panel" *ngIf="state() && !form()">
+        <h2>CV collection is not open yet</h2>
+        <p>The consent form for this study has not been approved. Please check back later.</p>
+    </section>
+
+    <section class="panel consent" *ngIf="form() && !canUpload()">
+        <div class="panel-header">
+            <h2>{{ form()!.title }}</h2>
+            <div class="language-toggle" role="group" aria-label="Language">
+                <button type="button" [class.active]="language() === 'vi'" (click)="language.set('vi')">Tiếng Việt</button>
+                <button type="button" [class.active]="language() === 'en'" (click)="language.set('en')">English</button>
+            </div>
+        </div>
+        <p class="version" *ngIf="state()?.consent">
+            The consent form has changed since you agreed to version {{ state()!.consent!.formVersion }}. Please read it again.
+        </p>
+        <div class="consent-text" tabindex="0">{{ language() === 'vi' ? form()!.bodyVi : form()!.bodyEn }}</div>
+        <label class="confirmation" *ngFor="let c of form()!.confirmations">
+            <input type="checkbox" [checked]="checked().has(c.code)" (change)="toggle(c.code, $any($event.target).checked)">
+            <span>{{ language() === 'vi' ? c.textVi : c.textEn }}</span>
+        </label>
+        <button class="btn btn-primary" [disabled]="!allConfirmed()" (click)="accept()">I agree</button>
+        <span class="muted">Version {{ form()!.version }}</span>
+    </section>
+
+    <section class="panel" *ngIf="canUpload()">
+        <div class="panel-header">
+            <h2>Upload a CV</h2>
+            <span class="muted">Consent version {{ state()!.consent?.formVersion }}</span>
+        </div>
+        <p class="muted">
+            PDF or DOCX, up to {{ formatBytes(state()!.maxUploadBytes) }}. Scanned PDFs are read with OCR. The original file is
+            deleted automatically {{ form()!.retentionMonths }} months after upload.
+        </p>
+        <label class="btn btn-primary file-button" [class.disabled]="uploading()">
+            <input #file type="file" [accept]="acceptedTypes" [disabled]="uploading()" (change)="upload(file)">
+            {{ uploading() ? 'Uploading…' : 'Choose file' }}
+        </label>
+    </section>
+
+    <section class="panel" *ngIf="documents().length">
+        <h2>Your CVs</h2>
+        <div class="cv-row" *ngFor="let d of documents()">
+            <div class="cv-info">
+                <strong>{{ d.fileName ?? 'Original deleted after the retention period' }}</strong>
+                <span class="muted">Uploaded {{ d.createdAt | date:'medium' }}
+                    <ng-container *ngIf="d.purgeAfter"> · original kept until {{ d.purgeAfter | date:'mediumDate' }}</ng-container>
+                </span>
+                <span class="status" [attr.data-status]="d.status">{{ statusLabel(d) }}</span>
+                <span class="muted" *ngIf="d.errorCode">{{ errorText(d.errorCode) }}</span>
+                <ul class="flags" *ngIf="d.qualityFlags?.length">
+                    <li *ngFor="let f of d.qualityFlags" [class.blocking]="isBlocking(f)">{{ flagText[f] ?? f }}</li>
+                </ul>
+            </div>
+            <div class="cv-actions">
+                <button class="btn btn-text" *ngIf="d.status === 'Ready' || d.status === 'NeedsReview'" (click)="view(d.id)">View</button>
+                <button class="btn btn-text danger" (click)="remove(d)">Delete</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel" *ngIf="detail() as d">
+        <div class="panel-header">
+            <h2>What is kept for research</h2>
+            <button class="btn btn-text" (click)="detail.set(null)">Close</button>
+        </div>
+        <p class="muted">
+            Highlighted labels replace details that could identify you. Check that nothing identifying is left; if it is,
+            delete the CV and contact the research team.
+            <ng-container *ngIf="d.preprocessingVersion"> Processed with {{ d.preprocessingVersion }}.</ng-container>
+        </p>
+        <div class="section-block" *ngFor="let b of blocks()">
+            <div class="section-label">{{ b.label }}<span *ngIf="b.heading"> · {{ b.heading }}</span></div>
+            <pre><ng-container *ngFor="let part of tokenSegments(b.body)"><mark *ngIf="part.token">{{ part.text }}</mark><ng-container *ngIf="!part.token">{{ part.text }}</ng-container></ng-container></pre>
+        </div>
+    </section>
+
+    <section class="panel withdraw" *ngIf="state()?.consent">
+        <h2>Withdraw from the study</h2>
+        <p class="muted">Withdrawing deletes all your CVs, their originals and their de-identified text.</p>
+        <button class="btn btn-outline-danger" (click)="withdraw()">Withdraw consent</button>
+    </section>
+</div>

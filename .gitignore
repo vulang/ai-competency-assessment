@@ -17,3 +17,5 @@ build/
 bin/
 obj/
 src/question-generator/out/
+# Real CVs and their gold files hold PII and never belong in the repository.
+data/cv-private/

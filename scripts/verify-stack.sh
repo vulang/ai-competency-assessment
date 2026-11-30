@@ -17,16 +17,18 @@ services:
     ports: !override ["127.0.0.1::80"]
   ml-service:
     ports: !override ["127.0.0.1::8001"]
+  cv-analyzer:
+    ports: !override ["127.0.0.1::8002"]
   question-generator:
     ports: !override ["127.0.0.1::8000"]
   mongo:
-    ports: !override []
+    ports: !reset []
   rabbitmq:
-    ports: !override []
+    ports: !reset []
   minio:
-    ports: !override []
+    ports: !reset []
   qdrant:
-    ports: !override []
+    ports: !reset []
 YAML
 if [[ ${VALIDATION_TMPFS:-0} == 1 ]]; then
   cat > "$validation_dir/memory.yml" <<'YAML'
@@ -69,4 +71,39 @@ api_address=$("${compose[@]}" port api 8080)
 ui_address=$("${compose[@]}" port frontend 80)
 ml_address=$("${compose[@]}" port ml-service 8001)
 generator_address=$("${compose[@]}" port question-generator 8000)
-python3 scripts/smoke-stack.py --api "http://$api_address" --ui "http://$ui_address" --ml "http://$ml_address" --generator "http://$generator_address"
+cv_address=$("${compose[@]}" port cv-analyzer 8002)
+python3 scripts/smoke-stack.py --api "http://$api_address" --ui "http://$ui_address" --ml "http://$ml_address" \
+  --generator "http://$generator_address" --cv "http://$cv_address" --pii-out "$validation_dir/cv-pii.txt"
+
+# Phase 3 (thesis §2.4.3): identifying values of the uploaded CVs exist only in the vault schema and
+# the cv-raw bucket, never in analysis tables or service logs.
+values=$(python3 -c 'import sys; print(",".join("$$" + v.strip() + "$$" for v in open(sys.argv[1], encoding="utf-8") if v.strip()))' "$validation_dir/cv-pii.txt")
+"${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d ai_competency -q <<SQL
+CREATE FUNCTION pg_temp.hits(target_schema text, needle text) RETURNS bigint LANGUAGE plpgsql AS \$fn\$
+DECLARE t text; n bigint; total bigint := 0;
+BEGIN
+  FOR t IN SELECT table_name FROM information_schema.tables WHERE table_schema = target_schema AND table_type = 'BASE TABLE' LOOP
+    EXECUTE format('SELECT count(*) FROM %I.%I x WHERE x::text ILIKE %L', target_schema, t, '%' || needle || '%') INTO n;
+    total := total + n;
+  END LOOP;
+  RETURN total;
+END \$fn\$;
+DO \$check\$
+DECLARE v text;
+BEGIN
+  FOREACH v IN ARRAY ARRAY[$values] LOOP
+    IF pg_temp.hits('public', v) > 0 THEN RAISE EXCEPTION 'CV PII found outside the vault: %', v; END IF;
+    IF pg_temp.hits('vault', v) = 0 THEN RAISE EXCEPTION 'CV PII missing from the vault: %', v; END IF;
+  END LOOP;
+END \$check\$;
+SQL
+objects=$("${compose[@]}" exec -T minio sh -c 'find /data/cv-raw -name xl.meta | wc -l' | tr -d '[:space:]')
+[[ $objects == 2 ]] || { echo "Expected 2 original CVs in cv-raw, found $objects" >&2; exit 1; }
+"${compose[@]}" logs --no-color api cv-analyzer > "$validation_dir/service.log"
+while IFS= read -r value; do
+  if [[ -n $value ]] && grep -qiF -- "$value" "$validation_dir/service.log"; then
+    echo "CV PII found in service logs: $value" >&2
+    exit 1
+  fi
+done < "$validation_dir/cv-pii.txt"
+echo 'CV storage checks passed: PII only in the vault schema and cv-raw bucket, none in analysis tables or logs.'

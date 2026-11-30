@@ -40,10 +40,18 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements-dev.txt
+      # Tesseract with Vietnamese data for the OCR path; DejaVu renders the synthetic PDF fixtures.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng fonts-dejavu-core
       - run: pip install -r requirements-dev.txt
-      - run: ruff check src/ml_service src/question-generator scripts/export-framework-appendices.py
+      - run: ruff check src/ml_service src/question-generator src/cv_analyzer scripts/export-framework-appendices.py scripts/smoke-stack.py
       - run: python scripts/export-framework-appendices.py --check
       - run: pytest -q
+      # Development gate on 50 synthetic CVs (PDF, scanned PDF, DOCX); thesis figures use real labelled CVs.
+      - run: |
+          python -m cv_analyzer.research.synthetic --out "$RUNNER_TEMP/cv-synthetic" --count 50
+          python -m cv_analyzer.research.evaluate "$RUNNER_TEMP/cv-synthetic" --min-recall 0.98
+        env:
+          PYTHONPATH: src
   compose:
     runs-on: ubuntu-latest
     steps:

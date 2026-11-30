@@ -1,0 +1,23 @@
+NGUYỄN VĂN AN
+AI Engineer | Hà Nội
+SĐT: 0912 345 678 | Email: an.nguyen@gmail.com | github.com/annguyen
+Địa chỉ: Số 12 Lê Lợi, P. Bến Nghé, Q.1, TP.HCM
+Ngày sinh: 12/03/2001
+CCCD: 079201001234
+
+KINH NGHIỆM LÀM VIỆC
+Data Scientist – Công ty Cổ phần VNG (2022 - 2024)
+• Xây dựng mô hình phân loại văn bản bằng PhoBERT, đạt F1 0.91 so với baseline TF-IDF.
+• Hướng dẫn bởi TS. Trần Thị Bích Ngọc. Làm việc cùng anh Lê Hoàng Nam.
+
+HỌC VẤN
+Trường Đại học Bách khoa TP. Hồ Chí Minh, 2018 - 2022, GPA 3.6/4.0
+
+Kỹ năng & Công cụ
+Python, PyTorch, scikit-learn, ASP.NET Core, Socket.io, Power BI, LangChain
+
+NGƯỜI THAM CHIẾU
+ThS. Phạm Minh Tuấn - Trưởng nhóm AI, FPT Software
+Điện thoại: +84 (0)28 3822 1234 · Email: tuan.pm@fpt.com
+Mr. John Smith, Head of Data
+Liên hệ lại An Nguyen nếu cần, hoặc NGUYEN VAN AN. Chị hoà thuỷ khoẻ.
