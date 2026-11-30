@@ -138,7 +138,7 @@ Warnings that do not block: `ocr_used`, `multi_column`, `text_boxes`, `layout_ta
 
 Command: `python -m cv_analyzer.research.synthetic --out DIR --count 50` (seed 7), then `python -m cv_analyzer.research.evaluate DIR --min-recall 0.98`. CI runs the same gate.
 
-The figures below hold for PDFs rendered in DejaVu Sans (as on CI) and in Arial Unicode, and for Tesseract's standard (`tessdata`, the Debian/Ubuntu packages used by CI and the Docker image) and fast (`tessdata_fast`) Vietnamese and English models.
+The figures below hold for PDFs rendered in DejaVu Sans (as on CI) and in Arial Unicode, and for Tesseract's standard (`tessdata`, the Debian/Ubuntu packages used by CI and the Docker image) and fast (`tessdata_fast`) Vietnamese and English models. They were checked with Tesseract 5.5.2 locally and 5.5.0 in the cv-analyzer image; CI runs Ubuntu's build.
 
 The corpus has 50 CVs:
 
@@ -175,7 +175,7 @@ These figures are an upper bound, not a thesis result: the synthetic CVs come fr
 - rare given names left partly visible;
 - sidebar layouts missed when a full-width contact line crossed the gutter.
 - with the wider DejaVu font (found by the first CI run): a sidebar heading wrapped onto two lines ("KỸ NĂNG CHUYÊN" / "MÔN"), long sidebar lines merged with the main column, and a wrapped sentence's last word ("training.") taken for a heading;
-- with the standard OCR models: bullets read as "s", "*" or "e" hid a heading, "@" read as "(@" and labels that lost a diacritic ("Địa chi") let an email and an address through. Bullet look-alikes at the start of an OCR line become "•", the email pattern accepts the stray bracket, and field labels are matched without diacritics.
+- with the standard OCR models: bullets read as "s", "se", "¢" or "*" hid a heading, "@" read as "(@" and labels that lost a diacritic ("Địa chi") let an email and an address through. A line's first word becomes "•" when it is a lone symbol, a lone "s", "e" or "o", or one or two letters read with confidence below 85; the email pattern accepts the stray bracket, and field labels are matched without diacritics.
 
 ### Evaluating real CVs
 

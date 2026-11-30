@@ -107,3 +107,11 @@ def test_quality_flags_refuse_unreliable_text():
     assert "high_noise" in garbled.quality["blocking"]
     clean = preprocess_text("KINH NGHIỆM\n" + "Phân tích dữ liệu bằng Python cho bộ phận kinh doanh. " * 10)
     assert clean.quality["flags"] == [] and clean.quality["auto_inference_allowed"]
+
+
+@pytest.mark.parametrize("word, confidence, bullet", [
+    ("¢", 96.0, True), ("*", 50.0, True), ("s", 93.0, True), ("se", 54.0, True),
+    ("Kỹ", 94.0, False), ("AI", 93.0, False), ("1.", 40.0, False), ("TS.", 60.0, False)])
+def test_ocr_bullet_misreadings(word, confidence, bullet):
+    from cv_analyzer.preprocessing.ocr import _is_bullet
+    assert _is_bullet(word, confidence) is bullet
