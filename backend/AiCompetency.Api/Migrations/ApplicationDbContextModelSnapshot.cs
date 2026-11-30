@@ -2075,6 +2075,222 @@ namespace AiCompetency.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AiCompetency.Api.Models.CvConsentForm", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ApprovalNotes")
+                        .HasColumnType("text")
+                        .HasColumnName("approval_notes");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("approved_by");
+
+                    b.Property<string>("BodyEn")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body_en");
+
+                    b.Property<string>("BodyVi")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body_vi");
+
+                    b.Property<string>("Confirmations")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("confirmations");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<int>("RetentionMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("retention_months");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive")
+                        .IsUnique()
+                        .HasFilter("is_active = true");
+
+                    b.HasIndex("Version")
+                        .IsUnique();
+
+                    b.ToTable("cv_consent_forms", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cv_consent_forms_publication", "(status = 'Draft' AND published_at IS NULL AND NOT is_active) OR (status = 'Published' AND published_at IS NOT NULL AND approved_by IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_cv_consent_forms_retention", "retention_months BETWEEN 1 AND 120");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            BodyEn = "1. Purpose\nThe study \"Machine learning methods for assessing AI-use competency\" is carried out by [To fill: researcher name], [To fill: institution]. Your CV is used to build and evaluate machine learning models that infer AI-use competency across seven groups, and to compare with your test results if you take the test. Results are not used for hiring or for decisions about you.\n\n2. Data collected\n- The CV file you upload (PDF or DOCX) and its content: education, experience, projects, skills, certifications, activities.\n- Identifying information in the CV: name, phone, e-mail, address, date of birth, ID numbers, profile links, photo; and details of referees, if any.\n- When you consented and when you uploaded.\n\n3. De-identification and storage\n- Right after upload, the system extracts the text and replaces identifying information with labels such as [NAME] and [EMAIL]. Photos are not extracted.\n- The de-identified text is stored under a pseudonym, separate from your account. The original file, the link between your account and the pseudonym, and the replaced values are kept apart in an identity vault that only the research team can access.\n- Only de-identified text is used for annotation and model training. A CV that has not been de-identified is never sent to a third-party AI service.\n- Every read and write of CV data is logged: who, when and for what purpose.\n\n4. Retention\nThe original file, the link to your account and the identifying values are deleted automatically {retention_months} months after upload. The de-identified text is kept for the research until [To fill: end of the study], unless you withdraw earlier.\n\n5. Withdrawal\nTaking part is voluntary. You can delete a CV or withdraw your consent at any time under \"My CV\", without giving a reason and without any disadvantage. When you withdraw, the system deletes the original file, the de-identified text and related analysis data. Models trained and aggregate results published before you withdraw cannot be undone, but they contain no identifying information about you. Once the link to your account has been deleted at the end of the retention period, the remaining data can no longer be traced to you and so cannot be deleted on request.\n\n6. Scope of use\nThe data is used only for this study: annotation by trained annotators, model training and evaluation, and aggregate reporting. Short de-identified excerpts may appear as examples in the thesis. The data is not sold or shared for commercial purposes.\n\n7. Contact\n[To fill: name and e-mail of the responsible researcher]. [To fill: supervisor or ethics committee, if any].",
+                            BodyVi = "1. Mục đích\nNghiên cứu \"Nghiên cứu phương pháp học máy trong đánh giá năng lực sử dụng AI\" do [Cần điền: họ tên nghiên cứu viên], [Cần điền: đơn vị/trường] thực hiện. CV của bạn được dùng để xây dựng và đánh giá các mô hình học máy suy luận năng lực sử dụng AI theo bảy nhóm năng lực, và để so sánh với kết quả bài trắc nghiệm nếu bạn làm bài. Kết quả không được dùng để tuyển dụng hay ra quyết định về cá nhân bạn.\n\n2. Dữ liệu được thu thập\n- Tệp CV bạn tải lên (PDF hoặc DOCX) và nội dung của nó: học vấn, kinh nghiệm, dự án, kỹ năng, chứng chỉ, hoạt động.\n- Thông tin định danh có trong CV: họ tên, số điện thoại, email, địa chỉ, ngày sinh, số giấy tờ, đường dẫn hồ sơ cá nhân, ảnh; và thông tin về người tham chiếu nếu có.\n- Thời điểm bạn đồng ý và thời điểm tải lên.\n\n3. Khử định danh và lưu trữ\n- Ngay sau khi tải lên, hệ thống trích xuất văn bản và thay thông tin định danh bằng nhãn như [NAME], [EMAIL]. Ảnh không được trích xuất.\n- Văn bản đã khử định danh được lưu với một mã giả danh, tách khỏi tài khoản của bạn. Tệp gốc, liên kết giữa tài khoản và mã giả danh, và các giá trị đã bị thay được lưu riêng trong kho dữ liệu định danh; chỉ nhóm nghiên cứu được truy cập.\n- Chỉ văn bản đã khử định danh được dùng để gán nhãn và huấn luyện mô hình. CV chưa khử định danh không bao giờ được gửi tới dịch vụ AI của bên thứ ba.\n- Mọi thao tác đọc và ghi dữ liệu CV đều được ghi nhật ký: ai, khi nào, với mục đích gì.\n\n4. Thời gian lưu\nTệp gốc, liên kết với tài khoản và các giá trị định danh được tự động xóa sau {retention_months} tháng kể từ khi tải lên. Văn bản đã khử định danh được giữ để phục vụ nghiên cứu đến [Cần điền: thời điểm kết thúc nghiên cứu], trừ khi bạn rút lui trước đó.\n\n5. Quyền rút lui\nViệc tham gia là tự nguyện. Bạn có thể xóa từng CV hoặc rút lại đồng ý bất kỳ lúc nào trong mục \"CV của tôi\", không cần nêu lý do và không chịu bất lợi nào. Khi bạn rút lui, hệ thống xóa tệp gốc, văn bản đã khử định danh và dữ liệu phân tích liên quan. Mô hình đã huấn luyện và kết quả tổng hợp đã công bố trước thời điểm rút lui không thể hoàn tác, nhưng không chứa thông tin định danh của bạn. Sau khi liên kết với tài khoản bị xóa theo thời hạn lưu, dữ liệu còn lại không còn truy ngược được về bạn nên không thể xóa theo yêu cầu.\n\n6. Phạm vi sử dụng\nDữ liệu chỉ được dùng cho nghiên cứu này: gán nhãn bởi người gán nhãn đã được hướng dẫn, huấn luyện và đánh giá mô hình, và báo cáo kết quả ở dạng tổng hợp. Trích đoạn ngắn đã khử định danh có thể được dùng làm ví dụ trong luận văn. Dữ liệu không được bán hay chia sẻ cho mục đích thương mại.\n\n7. Liên hệ\n[Cần điền: họ tên và email người phụ trách nghiên cứu]. [Cần điền: giảng viên hướng dẫn hoặc hội đồng đạo đức, nếu có].",
+                            Confirmations = "[{\"code\":\"read\",\"textVi\":\"Tôi đã đọc và hiểu các thông tin trên.\",\"textEn\":\"I have read and understood the information above.\"},\n {\"code\":\"adult\",\"textVi\":\"Tôi từ đủ 18 tuổi trở lên.\",\"textEn\":\"I am 18 or older.\"},\n {\"code\":\"processing\",\"textVi\":\"Tôi đồng ý để CV của tôi được khử định danh và sử dụng cho nghiên cứu như mô tả.\",\"textEn\":\"I agree that my CV is de-identified and used for this research as described.\"},\n {\"code\":\"withdrawal\",\"textVi\":\"Tôi hiểu rằng tôi có thể rút lui bất kỳ lúc nào mà không cần nêu lý do.\",\"textEn\":\"I understand that I can withdraw at any time without giving a reason.\"}]",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 11, 4, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = false,
+                            RetentionMonths = 24,
+                            Status = "Draft",
+                            Title = "Phiếu đồng thuận tham gia nghiên cứu: phân tích CV / Research consent: CV analysis",
+                            Version = "consent-v1-draft"
+                        });
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.CvDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<bool>("AutoInferenceAllowed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto_inference_allowed");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("Extraction")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extraction");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("format");
+
+                    b.Property<string>("Institutions")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("institutions");
+
+                    b.Property<bool>("IsSynthetic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_synthetic");
+
+                    b.Property<string>("Languages")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("languages");
+
+                    b.Property<string>("PiiCounts")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pii_counts");
+
+                    b.Property<string>("PreprocessingVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("preprocessing_version");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<DateTimeOffset?>("ProcessingStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processing_started_at");
+
+                    b.Property<Guid>("PseudoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pseudo_id");
+
+                    b.Property<string>("QualityFlags")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("quality_flags");
+
+                    b.Property<string>("QualityMetrics")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("quality_metrics");
+
+                    b.Property<string>("Sections")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sections");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("character varying(1)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PseudoId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("cv_documents", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cv_documents_inference", "NOT auto_inference_allowed OR status = 'Ready'");
+
+                            t.HasCheckConstraint("ck_cv_documents_processed", "status NOT IN ('Ready','NeedsReview') OR (text IS NOT NULL AND preprocessing_version IS NOT NULL AND processed_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_cv_documents_source", "source IN ('A','B','C','D')");
+
+                            t.HasCheckConstraint("ck_cv_documents_status", "status IN ('Pending','Processing','Ready','NeedsReview','Failed')");
+
+                            t.HasCheckConstraint("ck_cv_documents_synthetic", "(source = 'D') = is_synthetic");
+                        });
+                });
+
             modelBuilder.Entity("AiCompetency.Api.Models.CvFrameworkVersion", b =>
                 {
                     b.Property<int>("Id")

@@ -29,6 +29,9 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<TestGroupScore> TestGroupScores { get; set; }
     public DbSet<TestLevelMapping> TestLevelMappings { get; set; }
     public DbSet<QuestionGenerationPlan> QuestionGenerationPlans { get; set; }
+    // CV branch analysis data; identifying data is in VaultDbContext.
+    public DbSet<CvDocument> CvDocuments { get; set; }
+    public DbSet<CvConsentForm> CvConsentForms { get; set; }
     public DbSet<AdaptiveTestSession> AdaptiveTestSessions { get; set; }
     public DbSet<AdaptiveResponse> AdaptiveResponses { get; set; }
 
@@ -107,6 +110,28 @@ public class ApplicationDbContext : IdentityDbContext
                 "intermediate_min_percent > 0 AND intermediate_min_percent < advanced_min_percent AND advanced_min_percent <= 100 AND min_items_per_group >= 1");
         });
         builder.Entity<TestLevelMapping>().HasData(TestLevelMappingCatalog.Draft, TestLevelMappingCatalog.V1);
+
+        builder.Entity<CvDocument>().HasIndex(d => d.PseudoId);
+        builder.Entity<CvDocument>().HasIndex(d => new { d.Status, d.CreatedAt });
+        builder.Entity<CvDocument>().Property(d => d.Status).IsConcurrencyToken();
+        builder.Entity<CvDocument>().ToTable("cv_documents", t =>
+        {
+            t.HasCheckConstraint("ck_cv_documents_source", "source IN ('A','B','C','D')");
+            t.HasCheckConstraint("ck_cv_documents_synthetic", "(source = 'D') = is_synthetic");
+            t.HasCheckConstraint("ck_cv_documents_status", "status IN ('Pending','Processing','Ready','NeedsReview','Failed')");
+            t.HasCheckConstraint("ck_cv_documents_processed",
+                "status NOT IN ('Ready','NeedsReview') OR (text IS NOT NULL AND preprocessing_version IS NOT NULL AND processed_at IS NOT NULL)");
+            t.HasCheckConstraint("ck_cv_documents_inference", "NOT auto_inference_allowed OR status = 'Ready'");
+        });
+        builder.Entity<CvConsentForm>().HasIndex(f => f.Version).IsUnique();
+        builder.Entity<CvConsentForm>().HasIndex(f => f.IsActive).IsUnique().HasFilter("is_active = true");
+        builder.Entity<CvConsentForm>().ToTable("cv_consent_forms", t =>
+        {
+            t.HasCheckConstraint("ck_cv_consent_forms_publication",
+                "(status = 'Draft' AND published_at IS NULL AND NOT is_active) OR (status = 'Published' AND published_at IS NOT NULL AND approved_by IS NOT NULL)");
+            t.HasCheckConstraint("ck_cv_consent_forms_retention", "retention_months BETWEEN 1 AND 120");
+        });
+        builder.Entity<CvConsentForm>().HasData(CvConsentCatalog.Draft);
 
         builder.Entity<ExamQuestion>()
             .HasOne(eq => eq.Exam)

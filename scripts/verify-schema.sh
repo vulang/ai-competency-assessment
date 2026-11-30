@@ -11,15 +11,17 @@ cleanup() {
 trap cleanup EXIT
 
 dotnet build backend/AiCompetency.Api --configuration Release --no-restore -p:UseSharedCompilation=false --verbosity quiet > "$validation_dir/build.log" 2>&1 || { cat "$validation_dir/build.log"; exit 1; }
-dotnet ef migrations script --idempotent --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/schema.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script 0 UseIdentitySubjectIds --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/baseline.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script UseIdentitySubjectIds AddCompetencyCatalog --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/catalog.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script AddCompetencyCatalog AddQuestionTaxonomy --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/taxonomy.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script AddQuestionTaxonomy AlignCvDraftRubricWithThesis --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/rubric.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script AlignCvDraftRubricWithThesis PublishCvFrameworkV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/release.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script PublishCvFrameworkV1 RecordExpertReviewOfCvV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/review.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script RecordExpertReviewOfCvV1 AddParallelTestBranch --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/testbranch.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
-dotnet ef migrations script AddParallelTestBranch PublishTestLevelMappingV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/levels.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext --idempotent --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/schema.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext 0 UseIdentitySubjectIds --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/baseline.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext UseIdentitySubjectIds AddCompetencyCatalog --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/catalog.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext AddCompetencyCatalog AddQuestionTaxonomy --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/taxonomy.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext AddQuestionTaxonomy AlignCvDraftRubricWithThesis --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/rubric.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext AlignCvDraftRubricWithThesis PublishCvFrameworkV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/release.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext PublishCvFrameworkV1 RecordExpertReviewOfCvV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/review.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext RecordExpertReviewOfCvV1 AddParallelTestBranch --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/testbranch.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext AddParallelTestBranch PublishTestLevelMappingV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/levels.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext PublishTestLevelMappingV1 AddCvIntake --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/cvintake.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context VaultDbContext --idempotent --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/vault.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 
 docker run --rm --detach --network none --tmpfs /var/lib/postgresql/data:rw,size=512m --name "$container_name" -e POSTGRES_PASSWORD=schema-validation postgres:16 > /dev/null
 for attempt in {1..30}; do
@@ -35,6 +37,84 @@ run_sql() {
 }
 run_sql postgres < "$validation_dir/schema.sql"
 run_sql postgres < "$validation_dir/schema.sql"
+run_sql postgres < "$validation_dir/vault.sql"
+run_sql postgres < "$validation_dir/vault.sql"
+run_sql postgres <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM cv_consent_forms WHERE version = 'consent-v1-draft' AND status = 'Draft' AND NOT is_active
+      AND retention_months = 24 AND body_vi LIKE '%{retention_months}%')
+      OR (SELECT count(*) FROM cv_consent_forms WHERE is_active) <> 0
+      OR (SELECT nextval(pg_get_serial_sequence('cv_consent_forms', 'id'))) <= 1 THEN
+    RAISE EXCEPTION 'Consent form seed, activation or sequence is incorrect';
+  END IF;
+  BEGIN
+    UPDATE cv_consent_forms SET is_active = true WHERE version = 'consent-v1-draft';
+    RAISE EXCEPTION 'Draft consent form was allowed to become active';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO cv_documents (id, pseudo_id, source, is_synthetic, status, format, quality_flags, auto_inference_allowed, attempts, created_at)
+    VALUES (gen_random_uuid(), gen_random_uuid(), 'A', true, 'Pending', 'pdf', '[]', false, 0, now());
+    RAISE EXCEPTION 'A synthetic CV was accepted as source A';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO cv_documents (id, pseudo_id, source, is_synthetic, status, format, quality_flags, auto_inference_allowed, attempts, created_at)
+    VALUES (gen_random_uuid(), gen_random_uuid(), 'A', false, 'Ready', 'pdf', '[]', true, 1, now());
+    RAISE EXCEPTION 'A ready CV without text or preprocessing version was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO cv_documents (id, pseudo_id, source, is_synthetic, status, format, quality_flags, auto_inference_allowed, attempts, created_at,
+                              text, preprocessing_version, processed_at)
+    VALUES (gen_random_uuid(), gen_random_uuid(), 'A', false, 'NeedsReview', 'pdf', '[]', true, 1, now(), 'x', 'pp-v1', now());
+    RAISE EXCEPTION 'Automatic inference was allowed for a CV that needs review';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  INSERT INTO vault.cv_subjects (pseudo_id, user_id, created_at) VALUES ('00000000-0000-0000-0000-000000000001', 'u1', now());
+  INSERT INTO vault.cv_files (document_id, pseudo_id, object_key, original_file_name, content_type, size_bytes, sha256, uploaded_at, purge_after)
+  VALUES ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-000000000001', 'k1', 'cv.pdf', 'application/pdf', 10, 'h', now(), now());
+  BEGIN
+    INSERT INTO vault.cv_pii_entities (document_id, entity_type, token, start_offset, end_offset, value, detector)
+    VALUES ('00000000-0000-0000-0000-0000000000d1', 'SALARY', '[SALARY]', 0, 8, 'x', 't');
+    RAISE EXCEPTION 'An unknown PII type was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    DELETE FROM vault.cv_subjects WHERE user_id = 'u1';
+    RAISE EXCEPTION 'A subject with files was deleted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  INSERT INTO vault.cv_consents (user_id, form_version, text_sha256, confirmations, retention_months, accepted_at, withdrawn_at)
+  VALUES ('u1', 'v', 'h', '[]', 24, now(), now()), ('u1', 'v', 'h', '[]', 24, now(), NULL);
+  BEGIN
+    INSERT INTO vault.cv_consents (user_id, form_version, text_sha256, confirmations, retention_months, accepted_at)
+    VALUES ('u1', 'v', 'h', '[]', 24, now());
+    RAISE EXCEPTION 'Two active consents to one form version were accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  INSERT INTO vault.cv_audit_log (occurred_at, actor_role, action, purpose) VALUES (now(), 'system', 'check', 'data_management');
+  BEGIN
+    UPDATE vault.cv_audit_log SET purpose = 'edited';
+    RAISE EXCEPTION 'The audit log accepted an update';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%append-only%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    DELETE FROM vault.cv_audit_log;
+    RAISE EXCEPTION 'The audit log accepted a delete';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%append-only%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    TRUNCATE vault.cv_audit_log;
+    RAISE EXCEPTION 'The audit log accepted a truncate';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%append-only%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO vault.cv_audit_log (occurred_at, actor_role, action, purpose) VALUES (now(), 'visitor', 'check', 'x');
+    RAISE EXCEPTION 'An unknown audit actor role was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  IF to_regclass('vault."__EFMigrationsHistory"') IS NULL
+      OR EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%CreatePiiVault') THEN
+    RAISE EXCEPTION 'Vault migrations must be tracked in their own history table';
+  END IF;
+END $$;
+SQL
 run_sql postgres <<'SQL'
 DO $$ BEGIN
   IF (SELECT count(*) FROM domains) <> 7 OR (SELECT count(*) FROM skills) <> 7 OR (SELECT count(*) FROM criteria) <> 21 THEN
@@ -210,6 +290,17 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
+run_sql legacy < "$validation_dir/cvintake.sql"
+run_sql legacy < "$validation_dir/vault.sql"
+run_sql legacy <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM cv_consent_forms WHERE version = 'consent-v1-draft')
+      OR to_regclass('vault.cv_audit_log') IS NULL
+      OR (SELECT count(*) FROM test_group_scores) <> 3 THEN
+    RAISE EXCEPTION 'Phase 3 migrations did not upgrade a Phase 2 database cleanly';
+  END IF;
+END $$;
+SQL
 for script in baseline catalog taxonomy rubric release review; do
   run_sql duplicate_exam_questions < "$validation_dir/$script.sql"
 done
@@ -308,4 +399,4 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-echo 'PostgreSQL schema checks passed: fresh install, repeat apply, constraints, legacy backfill, test-branch migration, level rule release and backfill, existing release and reconciliation guards.'
+echo 'PostgreSQL schema checks passed: fresh install, repeat apply, constraints, legacy backfill, test-branch migration, level rule release and backfill, CV intake and PII vault (constraints, append-only audit, upgrade from Phase 2), existing release and reconciliation guards.'

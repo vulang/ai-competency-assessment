@@ -49,6 +49,27 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseOpenIddict();
 });
 
+// ── CV branch (Phase 3): PII vault, raw-file bucket, cv-analyzer and background workers ─────
+builder.Services.AddDbContext<VaultDbContext>(options =>
+    VaultDbContext.Configure(options, builder.Configuration.GetConnectionString("Postgres")));
+var cvSection = builder.Configuration.GetSection(AiCompetency.Api.Services.CvOptions.Section);
+builder.Services.Configure<AiCompetency.Api.Services.CvOptions>(cvSection);
+var cvOptions = cvSection.Get<AiCompetency.Api.Services.CvOptions>() ?? new AiCompetency.Api.Services.CvOptions();
+builder.Services.AddHttpClient<AiCompetency.Api.Services.CvAnalyzerClient>(client =>
+{
+    client.BaseAddress = new Uri(cvOptions.AnalyzerUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(cvOptions.AnalyzerTimeoutSeconds);
+});
+builder.Services.AddSingleton<AiCompetency.Api.Services.ICvFileStore, AiCompetency.Api.Services.MinioCvFileStore>();
+builder.Services.AddSingleton<AiCompetency.Api.Services.CvProcessingSignal>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvDataService>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvProcessor>();
+if (cvOptions.WorkersEnabled)
+{
+    builder.Services.AddHostedService<AiCompetency.Api.Services.CvProcessingWorker>();
+    builder.Services.AddHostedService<AiCompetency.Api.Services.CvRetentionWorker>();
+}
+
 // Register Identity
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {
@@ -112,6 +133,7 @@ using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await context.Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<VaultDbContext>().Database.MigrateAsync();
 
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
     if (await userManager.FindByNameAsync("admin@example.com") == null)
