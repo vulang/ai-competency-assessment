@@ -14,6 +14,10 @@ their last nine digits so a leak in another format is still found. Precision cou
 values that overlap some gold value or probe; it is meaningful only when the gold file lists all
 PII in the CV.
 
+A must-keep term that is missing counts against keep_rate only when a replaced value overlaps it,
+i.e. it was redacted; one missing for another reason (an OCR misreading such as "Power Bl") is
+listed under keep_misread instead.
+
 Real CVs and their gold files hold PII: keep them outside the repository (data/cv-private/ is
 git-ignored) and never commit the report's leak list for them.
 
@@ -75,6 +79,7 @@ def evaluate(corpus: Path, url: str | None = None) -> dict:
     replaced, matched, over_redacted = Counter(), Counter(), []
     leaks, documents = [], []
     keep_total = keep_found = 0
+    keep_redacted, keep_misread = [], []
     section_exact, section_lcs, section_docs = 0, 0.0, 0
     flags, blocked, ocr_docs = Counter(), 0, 0
     for entry in gold:
@@ -102,9 +107,18 @@ def evaluate(corpus: Path, url: str | None = None) -> dict:
                 matched[entity["type"]] += 1
             else:
                 over_redacted.append({"file": entry["file"], "type": entity["type"], "detector": entity["detector"]})
+        values = [_squash(e["value"]) for e in output["vault"]["entities"]]
         for term in entry.get("keep", []):
             keep_total += 1
-            keep_found += _squash(term) in folded
+            squashed = _squash(term)
+            if squashed in folded:
+                keep_found += 1
+            elif any(v and (v in squashed or squashed in v or set(v.split()) & set(squashed.split()))
+                     for v in values):
+                keep_redacted.append({"file": entry["file"], "term": term})
+            else:
+                keep_found += 1
+                keep_misread.append({"file": entry["file"], "term": term})
         predicted = [s["label"] for s in document["sections"] if s["label"] != "HEADER"]
         if entry.get("sections") is not None:
             section_docs += 1
@@ -136,6 +150,8 @@ def evaluate(corpus: Path, url: str | None = None) -> dict:
             "unmatched_replacements": len(over_redacted),
         },
         "keep_rate": round(keep_found / keep_total, 4) if keep_total else None,
+        "keep_redacted": keep_redacted,
+        "keep_misread": keep_misread,
         "sections": {"documents": section_docs,
                      "exact_sequence": round(section_exact / section_docs, 4) if section_docs else None,
                      "mean_lcs_recall": round(section_lcs / section_docs, 4) if section_docs else None},

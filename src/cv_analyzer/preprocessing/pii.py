@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from . import names
 from .normalize import fold
-from .sections import heading_label, section_at, segment
+from .sections import heading_label, headings, section_at, segment
 
 TYPES = ("EMAIL", "URL", "PHONE", "ID_NUMBER", "DOB", "ADDRESS", "NAME", "DEMOGRAPHIC")
 _PRIORITY = {t: i for i, t in enumerate(TYPES)}
@@ -70,7 +70,7 @@ def _value_end(text: str, start: int) -> int:
 
 
 # ── contact details ───────────────────────────────────────────────────────────────────────
-_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+\s?(?:@|\(at\)|\[at\])\s?[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}(?![\w-])", re.I)
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+\s?(?:[(\[{]?@|\(at\)|\[at\])\s?[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}(?![\w-])", re.I)
 _URL_TAIL = r"[^\s<>()\[\]{}\"',;|]*"
 _URL = re.compile(r"(?:https?://|www\.)" + _URL_TAIL, re.I)
 _PROFILE = re.compile(
@@ -161,8 +161,20 @@ _DEMOGRAPHIC_KEYED = re.compile(r"\b(?:giới tính|gender|sex|tình trạng hô
                                 r"dân tộc|ethnicity|quốc tịch|nationality)\s*[:：]\s*", re.I)
 
 
+def _for_folded(pattern: re.Pattern) -> re.Pattern:
+    """The pattern for fold()ed text, which keeps offsets: an OCR'd label that lost a diacritic
+    ("Địa chi" for "Địa chỉ") still introduces its value. The patterns are case-insensitive and
+    use no upper-case escapes, so folding changes only their letters."""
+    return re.compile(fold(pattern.pattern), pattern.flags)
+
+
+_PHONE_KEYED, _ID_KEYED, _DOB_KEYED, _ADDRESS_KEYED, _DEMOGRAPHIC_KEYED = map(
+    _for_folded, (_PHONE_KEYED, _ID_KEYED, _DOB_KEYED, _ADDRESS_KEYED, _DEMOGRAPHIC_KEYED))
+
+
 def _contact_candidates(text: str, sections) -> list[Candidate]:
     found: list[Candidate] = []
+    folded = fold(text)
 
     def add(start: int, end: int, kind: str, detector: str):
         while end > start and text[end - 1] in ".,;:)]}":
@@ -180,7 +192,7 @@ def _contact_candidates(text: str, sections) -> list[Candidate]:
     for m in _HANDLE.finditer(text):
         if section_at(sections, m.start()) in _CONTACT_SECTIONS:
             add(m.start(1), m.end(1), "URL", "regex:handle")
-    for m in _PHONE_KEYED.finditer(text):
+    for m in _PHONE_KEYED.finditer(folded):
         span = _best_phone(text, m.start(1), m.end(1), keyed=True)
         if span:
             add(*span, "PHONE", "regex:phone")
@@ -188,20 +200,20 @@ def _contact_candidates(text: str, sections) -> list[Candidate]:
         span = _best_phone(text, m.start(), m.end(), keyed=False)
         if span:
             add(*span, "PHONE", "regex:phone")
-    for m in _ID_KEYED.finditer(text):
+    for m in _ID_KEYED.finditer(folded):
         add(m.start(1), m.end(1), "ID_NUMBER", "regex:id")
     for m in _CCCD.finditer(text):
         add(m.start(), m.end(), "ID_NUMBER", "regex:id")
-    for m in _DOB_KEYED.finditer(text):
+    for m in _DOB_KEYED.finditer(folded):
         add(m.start(1), m.end(1), "DOB", "regex:dob")
     for m in _AGE.finditer(text):
         add(m.start(1), m.end(1), "DOB", "regex:age")
     for m in _DATE_RE.finditer(text):
         if section_at(sections, m.start()) in {"HEADER", "PERSONAL"}:
             add(m.start(), m.end(), "DOB", "context:header-date")
-    for m in _ADDRESS_KEYED.finditer(text):
+    for m in _ADDRESS_KEYED.finditer(folded):
         add(m.end(), _value_end(text, m.end()), "ADDRESS", "regex:address")
-    for m in _DEMOGRAPHIC_KEYED.finditer(text):
+    for m in _DEMOGRAPHIC_KEYED.finditer(folded):
         add(m.end(), _value_end(text, m.end()), "DEMOGRAPHIC", "regex:demographic")
     found.extend(_header_addresses(text, sections))
     return found
@@ -278,9 +290,13 @@ def _capitalized_run(text: str, start: int, limit: int, max_words: int) -> tuple
     return (words[0][0], words[-1][1]) if words else None
 
 
+_NAME_KEYED = _for_folded(_NAME_KEYED)
+
+
 def _name_candidates(text: str, sections) -> list[Candidate]:
     found: list[Candidate] = []
-    for m in _NAME_KEYED.finditer(text):
+    folded = fold(text)
+    for m in _NAME_KEYED.finditer(folded):
         run = _capitalized_run(text, _skip_title(text, m.end()), _value_end(text, m.end()), 6)
         if run:
             found.append(Candidate(*run, "NAME", "regex:name-field"))
@@ -474,14 +490,10 @@ def _propagate_names(text: str, found: list[Candidate]) -> list[Candidate]:
 def detect(text: str) -> list[Candidate]:
     """All PII spans in text, merged so that none overlap."""
     sections = segment(text)
-    headings, offset = [], 0
-    for line in text.split("\n"):
-        if heading_label(line):
-            headings.append((offset, offset + len(line)))
-        offset += len(line) + 1
+    spans = [(start, end) for _, _, start, end in headings(text)]
 
     def outside_headings(found: list[Candidate]) -> list[Candidate]:
-        return [c for c in found if not any(c.start < end and c.end > start for start, end in headings)]
+        return [c for c in found if not any(c.start < end and c.end > start for start, end in spans)]
 
     candidates = outside_headings(_contact_candidates(text, sections) + _name_candidates(text, sections))
     candidates += outside_headings(_propagate_names(text, candidates))

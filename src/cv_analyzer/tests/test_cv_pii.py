@@ -92,6 +92,12 @@ def test_identifiers_with_labels():
     assert out == "MSSV: [ID_NUMBER]\nSố tài khoản: [ID_NUMBER]\nPassport No: [ID_NUMBER]"
 
 
+
+def test_ocr_misreadings_of_labels_and_at_signs():
+    out, _ = redact("Dién thoai: 0912 345 678 | Email: dong.ngo102(@st.uit.edu.vn\n"
+                    "Địa chi: Số 195 Hùng Vương, P. Bến Nghé, Q.1, Ha Nội\nNgay sinh: 12/03/2001")
+    assert out == "Dién thoai: [PHONE] | Email: [EMAIL]\nĐịa chi: [ADDRESS]\nNgay sinh: [DOB]"
+
 def test_repeated_identifiers_are_replaced_on_word_boundaries():
     out, _ = redact("Họ tên: Lò Thị Mến\nLiên hệ lò thị mến hoặc lò thị mếnh; email ab.cdef@x.com, AB.CDEF@X.COM")
     assert out == "Họ tên: [NAME]\nLiên hệ [NAME] hoặc lò thị mếnh; email [EMAIL], [EMAIL]"

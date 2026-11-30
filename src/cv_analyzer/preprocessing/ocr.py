@@ -4,6 +4,8 @@ import statistics
 
 LANGUAGES = "vie+eng"
 DPI = 300
+# What Tesseract makes of a round bullet: a one-character word opening the line.
+_BULLET_READINGS = frozenset("•·*«»©®°eso")
 
 
 @functools.lru_cache(maxsize=1)
@@ -38,6 +40,9 @@ def recognize(image) -> tuple[str, float]:
     for key in sorted(lines):
         if previous is not None and key[:2] != previous[:2]:
             out.append("")
-        out.append(" ".join(lines[key]))
+        words = lines[key]
+        if len(words) > 1 and words[0] in _BULLET_READINGS:
+            words = ["•", *words[1:]]
+        out.append(" ".join(words))
         previous = key
     return "\n".join(out), statistics.fmean(confidences) if confidences else 0.0

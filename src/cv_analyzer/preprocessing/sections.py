@@ -73,6 +73,8 @@ def heading_label(line: str) -> str | None:
     stripped = line.strip()
     if not stripped or len(stripped) > 60 or len(stripped.split()) > _MAX_WORDS:
         return None
+    if stripped.endswith("."):
+        return None  # the end of a wrapped sentence ("training."), not a heading
     key = fold(stripped)
     key = _NUMBERING.sub("", key).strip()
     if key.endswith(":"):
@@ -95,19 +97,47 @@ def heading_label(line: str) -> str | None:
     return None
 
 
+def _upper(line: str) -> bool:
+    letters = [c for c in line if c.isalpha()]
+    return bool(letters) and all(c.isupper() for c in letters)
+
+
+def headings(text: str) -> list[tuple[str, str, int, int]]:
+    """(label, heading, start, end) of each heading in text; end is the end of its last line.
+
+    A narrow sidebar can wrap an upper-case heading ("KỸ NĂNG CHUYÊN" / "MÔN"), so an upper-case
+    line that is not a heading on its own is joined with a short upper-case line after it.
+    """
+    lines = text.split("\n")
+    found, offset, index = [], 0, 0
+    while index < len(lines):
+        line = lines[index]
+        label = heading_label(line)
+        if label is not None:
+            found.append((label, line.strip(), offset, offset + len(line)))
+        elif index + 1 < len(lines) and _upper(line) and _upper(lines[index + 1]) \
+                and len(lines[index + 1].split()) <= 2:
+            joined = f"{line.strip()} {lines[index + 1].strip()}"
+            label = heading_label(joined)
+            if label is not None:
+                end = offset + len(line) + 1 + len(lines[index + 1])
+                found.append((label, joined, offset, end))
+                offset, index = end + 1, index + 2
+                continue
+        offset += len(line) + 1
+        index += 1
+    return found
+
+
 def segment(text: str) -> list[Section]:
     """Split text into sections that tile it from offset 0 to len(text)."""
     sections: list[Section] = []
     label, heading, start, body_start = "HEADER", "", 0, 0
-    offset = 0
-    for line in text.split("\n"):
-        found = heading_label(line)
-        if found is not None:
-            if offset > start or heading:
-                sections.append(Section(label, heading, start, body_start, offset))
-            label, heading, start = found, line.strip(), offset
-            body_start = min(offset + len(line) + 1, len(text))
-        offset += len(line) + 1
+    for found, line, offset, end in headings(text):
+        if offset > start or heading:
+            sections.append(Section(label, heading, start, body_start, offset))
+        label, heading, start = found, line, offset
+        body_start = min(end + 1, len(text))
     sections.append(Section(label, heading, start, body_start, len(text)))
     return [s for s in sections if s.end > s.start]
 

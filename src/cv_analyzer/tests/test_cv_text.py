@@ -52,6 +52,7 @@ def test_headings(line, label):
     "Công nghệ: PyTorch",
     "Xây dựng mô hình dự báo nhu cầu kinh nghiệm thực tế cho doanh nghiệp vừa",
     "Skills gained from the project included data cleaning",
+    "training.",                          # a wrapped sentence's last word
 ])
 def test_non_headings(line):
     assert heading_label(line) is None
@@ -65,6 +66,15 @@ def test_sections_tile_the_text():
     assert all(a.end == b.start for a, b in zip(sections, sections[1:]))
     assert text[sections[2].body_start:sections[2].end] == "Python\nCông nghệ: PyTorch"
 
+
+
+def test_wrapped_upper_case_heading_is_joined():
+    text = "[NAME]\nKỸ NĂNG CHUYÊN\nMÔN\nPython, SQL\nKINH NGHIỆM\nCÔNG TY ABC\nData Scientist"
+    sections = segment(text)
+    assert [(s.label, s.heading) for s in sections] == [
+        ("HEADER", ""), ("SKILLS", "KỸ NĂNG CHUYÊN MÔN"), ("EXPERIENCE", "KINH NGHIỆM")]
+    assert text[sections[1].body_start:sections[1].end] == "Python, SQL\n"
+    assert text[sections[2].body_start:] == "CÔNG TY ABC\nData Scientist"  # not joined: not a heading
 
 @pytest.mark.parametrize("text, expected", [
     ("Xây dựng mô hình phân loại văn bản bằng PhoBERT", "vi"),

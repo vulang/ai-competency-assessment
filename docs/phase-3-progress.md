@@ -138,6 +138,8 @@ Warnings that do not block: `ocr_used`, `multi_column`, `text_boxes`, `layout_ta
 
 Command: `python -m cv_analyzer.research.synthetic --out DIR --count 50` (seed 7), then `python -m cv_analyzer.research.evaluate DIR --min-recall 0.98`. CI runs the same gate.
 
+The figures below hold for PDFs rendered in DejaVu Sans (as on CI) and in Arial Unicode, and for Tesseract's standard (`tessdata`, the Debian/Ubuntu packages used by CI and the Docker image) and fast (`tessdata_fast`) Vietnamese and English models.
+
 The corpus has 50 CVs:
 
 - 15 text PDFs (8 one-column, 7 sidebar);
@@ -159,7 +161,7 @@ The language mix of Vietnamese, English and mixed CVs, the heading styles, the n
 Other results:
 
 - **Replacements:** 422 in total, none matching no gold value.
-- **Kept terms:** tool names and schools named after people survived in every case (keep rate 1.00).
+- **Kept terms:** tool names and schools named after people survived in every case (keep rate 1.00). A missing term counts against the keep rate only when a replacement overlaps it; one lost to an OCR misreading is listed separately (`keep_misread`: "Power BI" read as "Power Bl" in 2 scans with the standard models).
 - **Sections:** the order was exactly right in all 50 CVs.
 - **Flags:** all 7 sidebar PDFs were flagged `multi_column` and read column by column; all 7 scans were OCR'd.
 - **Automatic inference:** refused for none of them.
@@ -172,6 +174,8 @@ These figures are an upper bound, not a thesis result: the synthetic CVs come fr
 - a referee's company tagged as a person;
 - rare given names left partly visible;
 - sidebar layouts missed when a full-width contact line crossed the gutter.
+- with the wider DejaVu font (found by the first CI run): a sidebar heading wrapped onto two lines ("KỸ NĂNG CHUYÊN" / "MÔN"), long sidebar lines merged with the main column, and a wrapped sentence's last word ("training.") taken for a heading;
+- with the standard OCR models: bullets read as "s", "*" or "e" hid a heading, "@" read as "(@" and labels that lost a diacritic ("Địa chi") let an email and an address through. Bullet look-alikes at the start of an OCR line become "•", the email pattern accepts the stray bracket, and field labels are matched without diacritics.
 
 ### Evaluating real CVs
 

@@ -181,7 +181,9 @@ def _layout(words: list[dict], width: float) -> tuple[str, int]:
 
     for row in rows:
         top, bottom = row[0]["top"], max(w["bottom"] for w in row)
-        if any(x0 < g1 and x1 > g0 for x0, x1 in _covered(row)):
+        # The gutter tolerates a few rows that reach into it, so only a phrase across its middle
+        # makes a full-width row; a long sidebar line that ends inside it stays in its column.
+        if any(x0 < middle < x1 for x0, x1 in _covered(row)):
             flush()
             out.append((top, bottom, _line(row)))
             continue
