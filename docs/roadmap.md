@@ -305,27 +305,31 @@ flowchart LR
 
 ### Phase 3 — Tiếp nhận CV, tiền xử lý và khử định danh
 
+**Trạng thái: Hoàn thành ngày 2026-11-30, có một tiêu chí được hoãn.** Recall PII và lượt 50 CV mới đo trên CV tổng hợp (recall 1,00 cho mọi loại); chủ dự án quyết định ngày 2026-11-30 chuyển phép đo trên ≥ 30 CV thật gán tay sang Phase 4, thực hiện trước khi gán nhãn hay dùng CV nguồn A. Phiếu đồng thuận do chủ dự án điền và xuất bản tại `/admin/cv` cho từng môi trường triển khai (người duyệt được lưu cùng phiếu); repo chỉ chứa bản nháp `consent-v1-draft` ([Phụ lục C dự thảo](appendix-c-draft.md)). Kiểm chứng Compose (`verify-stack.sh`) đạt cục bộ ngày 2026-11-05: CV đi qua cv-analyzer và MinIO thật, PII chỉ nằm trong schema `vault` và bucket `cv-raw`.
+
+Chi tiết: [phase-3-progress.md](phase-3-progress.md).
+
 **Liên hệ luận văn:** §1.4.1–1.4.2, §2.4.3, §2.5, Phụ lục C.
 
 **Mục tiêu:** Pipeline đầu vào CV an toàn và tất định (deterministic), dùng chung cho thu thập dữ liệu, huấn luyện và suy luận.
 
 **Công việc**
 
-- [ ] **Khung dịch vụ `src/cv_analyzer/`:** FastAPI, Dockerfile, `pyproject`/`requirements`, pytest; package `preprocessing/` dùng chung với `research/`.
-- [ ] **Trích xuất văn bản:** PDF (PyMuPDF/pdfplumber, giữ thứ tự đọc theo block/cột); DOCX (python-docx, gồm bảng); **OCR dự phòng** khi PDF không có lớp text (Tesseract `vie+eng` hoặc PaddleOCR/VietOCR); cờ chất lượng (tỷ lệ ký tự lạ, độ dài quá ngắn, bố cục nhiều cột) và **từ chối suy luận tự động** khi chất lượng thấp (§2.5).
-- [ ] **Chuẩn hóa:** Unicode NFC, chuẩn hóa dấu tiếng Việt, khoảng trắng, phát hiện ngôn ngữ ở mức đoạn (`fasttext-lid`/`langdetect`), giữ nguyên đoạn song ngữ và tên công cụ (không dịch, không stem).
-- [ ] **Phân đoạn section:** nhận diện heading tiếng Việt và tiếng Anh (Tóm tắt/Summary, Học vấn/Education, Kinh nghiệm/Experience, Dự án/Projects, Kỹ năng/Skills, Chứng chỉ/Certifications, Hoạt động…) bằng luật; đánh giá trên 30–50 CV mẫu. Mỗi đoạn lưu `section`, `offset_start/end` để truy vết span.
-- [ ] **Khử định danh (PII):**
+- [x] **Khung dịch vụ `src/cv_analyzer/`:** FastAPI, Dockerfile, `pyproject`/`requirements`, pytest; package `preprocessing/` dùng chung với `research/`. — *Dịch vụ không lưu trạng thái; phiên bản `pp-v1`, có golden test buộc tăng phiên bản khi đầu ra đổi.*
+- [x] **Trích xuất văn bản:** PDF (PyMuPDF/pdfplumber, giữ thứ tự đọc theo block/cột); DOCX (python-docx, gồm bảng); **OCR dự phòng** khi PDF không có lớp text (Tesseract `vie+eng` hoặc PaddleOCR/VietOCR); cờ chất lượng (tỷ lệ ký tự lạ, độ dài quá ngắn, bố cục nhiều cột) và **từ chối suy luận tự động** khi chất lượng thấp (§2.5). — *Dùng pdfplumber/pypdfium2 (thay PyMuPDF vì giấy phép AGPL) và Tesseract `vie+eng`; thêm cờ mã hóa TCVN3/VNI.*
+- [x] **Chuẩn hóa:** Unicode NFC, chuẩn hóa dấu tiếng Việt, khoảng trắng, phát hiện ngôn ngữ ở mức đoạn (`fasttext-lid`/`langdetect`), giữ nguyên đoạn song ngữ và tên công cụ (không dịch, không stem). — *Phát hiện ngôn ngữ bằng luật minh bạch (vi/en/mixed/und) thay cho thư viện tổng quát.*
+- [x] **Phân đoạn section:** nhận diện heading tiếng Việt và tiếng Anh (Tóm tắt/Summary, Học vấn/Education, Kinh nghiệm/Experience, Dự án/Projects, Kỹ năng/Skills, Chứng chỉ/Certifications, Hoạt động…) bằng luật; đánh giá trên 30–50 CV mẫu. Mỗi đoạn lưu `section`, `offset_start/end` để truy vết span. — *Đúng thứ tự section ở 50/50 CV tổng hợp; chưa đánh giá trên CV thật.*
+- [x] **Khử định danh (PII):**
   - Regex: email, số điện thoại VN và quốc tế, URL/LinkedIn/GitHub, CCCD/CMND, ngày sinh, địa chỉ (từ khóa phường/quận/tỉnh).
   - NER tên người và địa danh (underthesea/VnCoreNLP hoặc PhoBERT-NER), kết hợp heuristic khối header.
   - Loại bỏ ảnh. Tùy chọn: che tên trường/công ty (cấu hình *loại tên cơ sở đào tạo* dùng cho phân tích proxy ở §1.3.4).
   - Thay bằng token `[NAME]`, `[EMAIL]`… và lưu bảng ánh xạ trong **PII vault**.
-  - Bộ test PII: tối thiểu 30 CV gán tay; mục tiêu **recall PII ≥ 0.98** cho email/điện thoại/tên.
-- [ ] **Lưu trữ:** tệp gốc → bucket MinIO `cv-raw` (PII, hạn chế quyền); văn bản đã khử định danh → bảng `cv_documents (id, pseudo_id, source[A|B|C|D], is_synthetic, preprocessing_version, quality_flags, sections jsonb, created_at)`.
-- [ ] **Đồng thuận và đạo đức** (Phụ lục C): bảng `consents` (mục đích, loại dữ liệu, thời hạn lưu, quyền rút lui); bước đồng ý bắt buộc trên UI trước khi tải CV; luồng **rút lui** xóa tệp gốc và dữ liệu phân tích.
-- [ ] **Audit log:** ghi mọi thao tác đọc/ghi dữ liệu CV (ai, khi nào, mục đích).
-- [ ] **API backend:** `POST /api/cv` (upload, giới hạn kích thước và MIME), `GET /api/cv/{id}/status`; trang upload cho ứng viên (chỉ lưu và tiền xử lý, chưa suy luận).
-- [ ] `preprocessing_version` được gắn vào mọi đầu ra.
+  - Bộ test PII: tối thiểu 30 CV gán tay; mục tiêu **recall PII ≥ 0.98** cho email/điện thoại/tên. — *Công cụ đánh giá và định dạng gold đã có; recall 1,00 trên 50 CV tổng hợp (gate trong CI); phép đo trên CV thật chuyển sang Phase 4.*
+- [x] **Lưu trữ:** tệp gốc → bucket MinIO `cv-raw` (PII, hạn chế quyền); văn bản đã khử định danh → bảng `cv_documents (id, pseudo_id, source[A|B|C|D], is_synthetic, preprocessing_version, quality_flags, sections jsonb, created_at)`.
+- [x] **Đồng thuận và đạo đức** (Phụ lục C): bảng `consents` (mục đích, loại dữ liệu, thời hạn lưu, quyền rút lui); bước đồng ý bắt buộc trên UI trước khi tải CV; luồng **rút lui** xóa tệp gốc và dữ liệu phân tích. — *Phiếu được điền và xuất bản tại `/admin/cv` kèm người duyệt; repo chỉ chứa bản nháp `consent-v1-draft`. Tệp gốc và giá trị PII tự xóa sau 24 tháng.*
+- [x] **Audit log:** ghi mọi thao tác đọc/ghi dữ liệu CV (ai, khi nào, mục đích).
+- [x] **API backend:** `POST /api/cv` (upload, giới hạn kích thước và MIME), `GET /api/cv/{id}/status`; trang upload cho ứng viên (chỉ lưu và tiền xử lý, chưa suy luận).
+- [x] `preprocessing_version` được gắn vào mọi đầu ra.
 
 **Tiêu chí hoàn thành:** tải lên 50 CV mẫu (PDF text, PDF scan, DOCX) và nhận văn bản phân đoạn đã khử PII; recall PII đạt ngưỡng; văn bản chưa khử PII không xuất hiện ngoài vault (có test kiểm chứng).
 
@@ -339,6 +343,7 @@ flowchart LR
 
 **Công việc**
 
+- [ ] **Kiểm chứng khử định danh trên CV thật (chuyển từ Phase 3):** trước khi gán nhãn, gán tay PII cho ≥ 30 CV nguồn A (`data/cv-private/gold.jsonl`) và đạt **recall ≥ 0.98** cho email/điện thoại/tên; chạy lượt 50 CV (PDF text, PDF scan, DOCX) qua hệ thống. Nếu chưa đạt, sửa bộ phát hiện và tăng `preprocessing_version` rồi xử lý lại. Cần phiếu đồng thuận đã xuất bản.
 - [ ] **Công cụ gán nhãn:** khuyến nghị **tích hợp Label Studio** (tự host, hỗ trợ gán span và nhãn phân loại) bằng template 7 nhóm × 4 mức; viết adapter import/export giữa `cv_documents` và Label Studio. Phương án dự phòng là màn gán nhãn nội bộ (Angular) để highlight span và chọn mức.
 - [ ] **Ràng buộc nhãn:** nhãn 1–3 bắt buộc có ít nhất 1 span, nếu không hệ thống chặn hoặc đưa vào hàng phân xử.
 - [ ] **Quy trình gán nhãn kép:** phân công 2 người độc lập cho mỗi CV nguồn A; người thứ 3 **phân xử** khi lệch từ 2 mức trở lên hoặc bất đồng giữa 0 và có bằng chứng (§2.4.2). Bảng `annotations` và `adjudications` có `annotator_id`, `guideline_version`.
@@ -538,4 +543,4 @@ flowchart LR
 3. **Mã IRT/CAT/BKT:** giữ sau feature flag (khuyến nghị) hay gỡ khỏi codebase? — *Phase 2: giữ sau `Features:AdaptiveTesting` (mặc định tắt).*
 4. **Câu hỏi tự luận/tình huống trong đề thực nghiệm:** loại khỏi phân tích CTT hay chấm bằng rubric? Luận văn hiện chỉ mô tả CTT cho câu khách quan. — *Đã chốt: chỉ dùng câu khách quan cho đề thực nghiệm và CTT (chủ dự án xác nhận giảng viên đồng ý ngày 2026-11-04).*
 5. **Quy tắc ánh xạ % đúng → mức B/I/A cho trắc nghiệm** và **ngưỡng Δ cho trạng thái "nhất quán"**: cần chuyên gia xác định trước khi thu dữ liệu. — *Quy tắc trắc nghiệm đã chốt: `tl-v1` (50/80, tối thiểu 5 câu/nhóm). Ngưỡng Δ còn mở, thuộc Phase 9.*
-6. **Lưu trữ PII:** dùng DB riêng hay schema riêng trong cùng Postgres? Thời hạn lưu tệp CV gốc là bao lâu?
+6. **Lưu trữ PII:** dùng DB riêng hay schema riêng trong cùng Postgres? Thời hạn lưu tệp CV gốc là bao lâu? — *Đã chốt ngày 2026-11-04: schema `vault` riêng trong cùng Postgres (DbContext và migration riêng); tệp gốc và giá trị PII xóa sau 24 tháng kể từ khi tải lên.*

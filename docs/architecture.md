@@ -51,8 +51,20 @@ Data Layer
 - Vector store (pgvector/Qdrant/Pinecone) for semantic retrieval.
 - Object storage (S3/MinIO/Azure Blob) for submissions and artifacts.
 
+CV Branch (Phase 3)
+-------------------
+- cv-analyzer (Python, stateless): extracts PDF/DOCX text with OCR fallback, normalizes it,
+  replaces PII with type tokens, splits sections and sets quality flags (`pp-v1`).
+- The API stores originals in the private MinIO bucket `cv-raw`, identifying data (account ↔
+  pseudonym, consent, file records, replaced values, append-only audit log) in the PostgreSQL
+  `vault` schema, and de-identified text in `cv_documents` under a pseudonym.
+- Pending rows in `cv_documents` are the processing queue; a hosted worker calls cv-analyzer and
+  another applies the 24-month retention period. See docs/phase-3-progress.md.
+
 Key Flows
 ---------
 - Candidate starts exam -> session created -> answers stored -> grading job queued.
 - Sandbox questions run in containers -> logs stored -> grading engine uses logs.
 - Admin manages frameworks, domains, skills, questions, and exam composition.
+- Candidate consents -> uploads a CV -> original stored in the vault bucket -> cv-analyzer
+  de-identifies it -> PII to the vault schema, de-identified text to the analysis schema.
