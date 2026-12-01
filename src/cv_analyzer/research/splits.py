@@ -2,11 +2,14 @@
 
 build  Reads the annotation export and writes a dataset snapshot: manifest.json (IDs, sources,
        splits, text hashes, near-duplicate clusters; no text) and one JSONL file per split.
-         - Documents of one pseudonym, and near-duplicates of each other (MinHash on character
-           5-grams with exact Jaccard, and TF-IDF word cosine), form one group and share a split.
-         - Only real CVs (source A) with complete gold labels go to validation and test; sources B
-           and D go to train, C (job postings) to pretrain. A group is placed by a seeded hash, so a
-           document keeps its split when the export grows.
+         - Documents of one pseudonym, of one provenance origin (a public resume and any translation
+           of it), and near-duplicates of each other (MinHash on character 5-grams with exact
+           Jaccard, and TF-IDF word cosine), form one group and share a split.
+         - Only CVs of the evaluation sources (--eval-sources, default A: real CVs) with complete
+           gold labels go to validation and test; other labelled sources go to train, C (job
+           postings) to pretrain, and synthetic CVs (D) never to evaluation. Without real CVs, use
+           --eval-sources A,B so human-written public resumes form the evaluation sets. A group is
+           placed by a seeded hash, so a document keeps its split when the export grows.
          - Once a test lock exists, the test set is exactly the locked documents (minus any later
            withdrawn); new documents never enter it, and B/C/D near-duplicates of evaluation
            documents are excluded.
@@ -14,15 +17,16 @@ build  Reads the annotation export and writes a dataset snapshot: manifest.json 
            POST /api/admin/annotation/review-requests.
 lock   Freezes the test set of a snapshot into test.lock.json; refused while a test CV lacks
        human review. Open the test set once, for the final evaluation.
-check  Verifies a manifest without the text, as CI does: evaluation splits hold only real CVs, no
-       pseudonym or near-duplicate cluster spans two splits, the test set matches its lock, and
+check  Verifies a manifest without the text, as CI does: evaluation splits hold only the evaluation
+       sources recorded in the manifest, no pseudonym, origin or near-duplicate cluster spans two splits, the test set matches its lock, and
        every test CV was reviewed by a person. Exits 1 on any violation.
 
 Manifests and locks hold no CV text and may be committed (data/cv-dataset/); the split JSONL files
 hold text and stay in data/cv-private/.
 
 Usage:
-  python -m cv_analyzer.research.splits build EXPORT.jsonl --out DIR [--version cvds-v1] [--lock LOCK]
+  python -m cv_analyzer.research.splits build EXPORT.jsonl --out DIR [--version cvds-v1] [--eval-sources A,B]
+         [--lock LOCK]
   python -m cv_analyzer.research.splits lock DIR
   python -m cv_analyzer.research.splits check DIR/manifest.json [--lock LOCK]
 """
@@ -42,6 +46,7 @@ import numpy as np
 from .dataset import file_sha256, is_complete, load, text_sha256
 
 EVALUATION = ("val", "test")
+DEFAULT_EVAL_SOURCES = ("A",)
 _TOKEN_PLACEHOLDER = re.compile(r"\[[A-Z_]+\]")
 _WORD = re.compile(r"\w+", re.UNICODE)
 _PRIME = (1 << 31) - 1
@@ -129,13 +134,35 @@ def _unit(seed: int, key: str) -> float:
     return int.from_bytes(digest[:8], "big") / 2 ** 64
 
 
+def origin(record: dict) -> str | None:
+    """The provenance origin of an imported document (e.g. djinni:<id>), shared by a resume and its translation."""
+    provenance = record.get("provenance")
+    if isinstance(provenance, str):
+        try:
+            provenance = json.loads(provenance)
+        except ValueError:
+            return None
+    value = provenance.get("origin") if isinstance(provenance, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
+def evaluable(document: dict, eval_sources) -> bool:
+    return document["source"] in eval_sources and not document.get("is_synthetic")
+
+
 def lock_digest(entries: list[tuple[str, str]]) -> str:
     """Hash of the sorted (id, text hash) pairs of the test set."""
     return hashlib.sha256("\n".join(f"{i}:{h}" for i, h in sorted(entries)).encode()).hexdigest()
 
 
 def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 0.2, val_ratio: float = 0.1,
-          jaccard: float = 0.8, cosine: float = 0.9, lock: dict | None = None) -> tuple[dict, dict[str, list[dict]]]:
+          jaccard: float = 0.8, cosine: float = 0.9, lock: dict | None = None,
+          eval_sources=DEFAULT_EVAL_SOURCES) -> tuple[dict, dict[str, list[dict]]]:
+    eval_sources = sorted(set(eval_sources))
+    if "C" in eval_sources or "D" in eval_sources:
+        raise ValueError("job postings (C) and synthetic CVs (D) cannot be evaluation sources")
+    if lock and lock.get("eval_sources") and sorted(lock["eval_sources"]) != eval_sources:
+        raise ValueError(f"the lock was made with evaluation sources {lock['eval_sources']}")
     locked = set(lock["test_ids"]) if lock else set()
     texts = {r["id"]: r["text"] for r in records if r.get("text")}
     duplicates = near_duplicates(texts, jaccard, cosine, seed)
@@ -143,6 +170,8 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
     by_id = {r["id"]: r for r in records}
     for record in records:
         groups.union(record["id"], "pseudo:" + record["pseudo_id"])
+        if origin(record):
+            groups.union(record["id"], "origin:" + origin(record))
     for x, y, _ in duplicates:
         groups.union(x, y)
     members: dict[str, list[dict]] = defaultdict(list)
@@ -151,10 +180,9 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
 
     documents, excluded, splits = [], [], defaultdict(list)
     for root, group in sorted(members.items()):
-        real = [r for r in group if r["source"] == "A"]
         if locked & {r["id"] for r in group}:
             split = "test"
-        elif not real:
+        elif not any(evaluable(r, eval_sources) for r in group):
             split = "train"
         else:
             u = _unit(seed, root)
@@ -171,7 +199,7 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
             elif record["source"] == "C":
                 target = "pretrain" if split == "train" else None
                 reason = None if target else "near_duplicate_of_evaluation"
-            elif split in EVALUATION and record["source"] != "A":
+            elif split in EVALUATION and not evaluable(record, eval_sources):
                 reason = "near_duplicate_of_evaluation"
             elif split == "test" and lock and record["id"] not in locked:
                 reason = "near_duplicate_of_locked_test"
@@ -181,7 +209,7 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
                 excluded.append({"id": record["id"], "source": record["source"], "reason": reason})
                 continue
             target = "pretrain" if record["source"] == "C" else split
-            documents.append({"id": record["id"], "pseudo_id": record["pseudo_id"], "group": root,
+            documents.append({"id": record["id"], "pseudo_id": record["pseudo_id"], "origin": origin(record), "group": root,
                               "source": record["source"], "is_synthetic": bool(record.get("is_synthetic")),
                               "split": target, "text_sha256": text_sha256(record),
                               "human_reviewed": bool(record.get("human_reviewed")),
@@ -198,6 +226,7 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
         "framework_versions": sorted({r.get("framework_version") for r in records if r.get("framework_version")}),
         "guideline_versions": sorted({r.get("guideline_version") for r in records if r.get("guideline_version")}),
         "preprocessing_versions": sorted({r.get("preprocessing_version") for r in records if r.get("preprocessing_version")}),
+        "policy": {"eval_sources": eval_sources},
         "parameters": {"seed": seed, "test_ratio": test_ratio, "val_ratio": val_ratio, "jaccard": jaccard,
                        "cosine": cosine, "shingle": SHINGLE, "permutations": PERMUTATIONS, "bands": BANDS},
         "lock": {"test_sha256": lock["test_sha256"], "withdrawn": withdrawn} if lock else None,
@@ -214,18 +243,23 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
 def check(manifest: dict, lock: dict | None = None) -> list[str]:
     problems = []
     documents = manifest["documents"]
+    eval_sources = (manifest.get("policy") or {}).get("eval_sources") or list(DEFAULT_EVAL_SOURCES)
+    if {"C", "D"} & set(eval_sources):
+        problems.append(f"evaluation sources {eval_sources} include C or D")
+    if lock and lock.get("eval_sources") and sorted(lock["eval_sources"]) != sorted(eval_sources):
+        problems.append(f"evaluation sources {eval_sources} differ from the lock's {lock['eval_sources']}")
     for d in documents:
-        if d["split"] in EVALUATION and (d["source"] != "A" or d["is_synthetic"]):
+        if d["split"] in EVALUATION and not evaluable(d, eval_sources):
             problems.append(f"{d['id']}: source {d['source']} in {d['split']}")
         if d["split"] == "pretrain" and d["source"] != "C":
             problems.append(f"{d['id']}: source {d['source']} in pretrain")
         if d["split"] == "test" and not d["human_reviewed"]:
             problems.append(f"{d['id']}: test CV without human review")
     split_of = {d["id"]: d["split"] for d in documents}
-    for key, label in (("pseudo_id", "pseudonym"), ("group", "group")):
+    for key, label in (("pseudo_id", "pseudonym"), ("origin", "origin"), ("group", "group")):
         seen = defaultdict(set)
         for d in documents:
-            if d["split"] != "pretrain":
+            if d["split"] != "pretrain" and d.get(key):
                 seen[d[key]].add(d["split"])
         problems += [f"{label} {k} spans {sorted(v)}" for k, v in seen.items() if len(v) > 1]
     for cluster in manifest.get("near_duplicate_clusters", []):
@@ -275,6 +309,8 @@ def main() -> None:
     b.add_argument("--val-ratio", type=float, default=0.1)
     b.add_argument("--jaccard", type=float, default=0.8)
     b.add_argument("--cosine", type=float, default=0.9)
+    b.add_argument("--eval-sources", default="A",
+                   help="sources allowed in validation and test, e.g. A,B when there are no real CVs (default A)")
     b.add_argument("--lock", type=Path, help="an existing test.lock.json; the test set stays exactly as locked")
     lk = commands.add_parser("lock")
     lk.add_argument("snapshot", type=Path)
@@ -285,8 +321,12 @@ def main() -> None:
 
     if args.command == "build":
         lock = json.loads(args.lock.read_text()) if args.lock else None
-        manifest, splits = build(load(args.export), args.version, args.seed, args.test_ratio, args.val_ratio,
-                                 args.jaccard, args.cosine, lock)
+        sources = [s.strip() for s in args.eval_sources.split(",") if s.strip()]
+        try:
+            manifest, splits = build(load(args.export), args.version, args.seed, args.test_ratio, args.val_ratio,
+                                     args.jaccard, args.cosine, lock, sources)
+        except ValueError as exc:
+            sys.exit(str(exc))
         manifest["export_sha256"] = file_sha256(args.export)
         _write(args.out, manifest, splits, lock)
         problems = check(manifest)
@@ -306,6 +346,7 @@ def main() -> None:
                      "(see review-request.json).")
         lock = {"dataset_version": manifest["dataset_version"],
                 "locked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "eval_sources": (manifest.get("policy") or {}).get("eval_sources") or list(DEFAULT_EVAL_SOURCES),
                 "test_ids": sorted(d["id"] for d in test),
                 "test_sha256": lock_digest([(d["id"], d["text_sha256"]) for d in test])}
         manifest["lock"] = {"test_sha256": lock["test_sha256"], "withdrawn": []}

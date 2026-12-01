@@ -1,12 +1,13 @@
 import json
 import random
+from collections import Counter
 
 import pytest
 
 from cv_analyzer.annotation.framework import from_seed
 from cv_analyzer.annotation.llm import AnnotatorProfile
 from cv_analyzer.preprocessing import preprocess_bytes
-from cv_analyzer.research import eda, iaa, splits, synthetic_llm
+from cv_analyzer.research import eda, iaa, public_resumes, splits, synthetic_llm
 from cv_analyzer.research.dataset import GROUPS
 
 A = [0, 1, 2, 3, 0, 1, 2, 2, 0, 3, 1, 0]
@@ -114,6 +115,88 @@ def test_split_keeps_people_and_near_duplicates_together_and_locks_test():
     problems = splits.check(tampered, lock)
     assert "d00: source D in val" in problems
     assert any(p.startswith("pseudonym") for p in problems)
+
+
+def test_split_can_evaluate_on_public_resumes_and_keeps_a_resume_with_its_translation():
+    def public(doc_id, origin, seed, **kwargs):
+        return dict(record(doc_id, f"import-{doc_id}", source="B", seed=seed, **kwargs),
+                    provenance=json.dumps({"origin": origin}))
+    records = [public(f"b{i:02d}", f"djinni:{i // 2}", i + 1) for i in range(40)]  # a resume and its translation
+    records += [record("d00", "pd", source="D", seed=99) | {"is_synthetic": True}]
+    with pytest.raises(ValueError):
+        splits.build(records, "v", eval_sources=["A", "D"])
+    default, _ = splits.build(records, "v", test_ratio=0.3, val_ratio=0.2)
+    assert {d["split"] for d in default["documents"]} == {"train"}  # without real CVs, nothing to evaluate on
+
+    manifest, _ = splits.build(records, "v", test_ratio=0.3, val_ratio=0.2, eval_sources=["A", "B"])
+    placed = {d["id"]: d for d in manifest["documents"]}
+    assert manifest["policy"] == {"eval_sources": ["A", "B"]}
+    assert {d["split"] for d in manifest["documents"] if d["source"] == "B"} == {"train", "val", "test"}
+    for i in range(0, 40, 2):
+        assert placed[f"b{i:02d}"]["split"] == placed[f"b{i + 1:02d}"]["split"]
+        assert placed[f"b{i:02d}"]["origin"] == f"djinni:{i // 2}"
+    assert placed["d00"]["split"] == "train"
+    reviewed = [dict(r, human_reviewed=True) for r in records]
+    manifest, _ = splits.build(reviewed, "v", test_ratio=0.3, val_ratio=0.2, eval_sources=["A", "B"])
+    assert splits.check(manifest) == []
+
+    test = [(d["id"], d["text_sha256"]) for d in manifest["documents"] if d["split"] == "test"]
+    lock = {"test_ids": sorted(i for i, _ in test), "test_sha256": splits.lock_digest(test), "eval_sources": ["A", "B"]}
+    with pytest.raises(ValueError):
+        splits.build(reviewed, "v", lock=lock)  # a locked test set keeps its evaluation sources
+    tampered = json.loads(json.dumps(manifest))
+    first = next(d for d in tampered["documents"] if d["split"] == "test")
+    second = next(d for d in tampered["documents"] if d["origin"] == first["origin"] and d is not first)
+    second["split"], second["group"] = "train", "elsewhere"
+    tampered["policy"] = {"eval_sources": ["A"]}
+    problems = splits.check(tampered)
+    assert f"origin {first['origin']} spans ['test', 'train']" in problems
+    assert f"{first['id']}: source B in {first['split']}" in problems
+
+
+def test_public_resumes_sampling_and_faithful_translation():
+    roles = ["Data Science", "QA", "Artist"]
+    pages = {offset: [{"id": f"r{offset + k}", "Primary Keyword": roles[(offset + k) % 3],
+                       "Position": "3 years of exp || Python || Data Scientist",
+                       "CV": ("Built a churn model with scikit-learn. " if roles[(offset + k) % 3] == "Data Science" and k % 2
+                              else "Wrote test plans for the web shop. ") * 20,
+                       "Highlights": "Reduced churn by 5%", "Moreinfo": "Contact me at jane.doe@mail.com. " + "Worked on ETL. " * 20}
+                      for k in range(100)] for offset in range(0, 1000, 100)}
+    rows, shortfall = public_resumes.sample(1000, {"Data Science": 4, "QA": 3}, seed=1, ai_share=0.5,
+                                            fetch=lambda offset: pages[offset])
+    assert Counter(r["Primary Keyword"] for r in rows) == {"Data Science": 4, "QA": 3} and shortfall == {}
+    assert sum(r["_ai_mention"] for r in rows if r["Primary Keyword"] == "Data Science") == 2
+    assert not any(r["_ai_mention"] for r in rows if r["Primary Keyword"] == "QA")  # topped up: QA never mentions AI here
+    _, short = public_resumes.sample(1000, {"Data Science": 400}, seed=1, ai_share=0.5, fetch=lambda offset: pages[offset])
+    assert short == {"Data Science": 400 - 334}
+    again, _ = public_resumes.sample(1000, {"Data Science": 4, "QA": 3}, seed=1, ai_share=0.5,
+                                     fetch=lambda offset: pages[offset])
+    assert [r["id"] for r in again] == [r["id"] for r in rows]
+
+    profile = AnnotatorProfile(name="translate", base_url="http://llm.test/v1", model="m-t", api_key="",
+                               prompt_version="translate-v1")
+    sent = []
+
+    def faithful(_profile, messages):
+        sent.append(messages[1]["content"])
+        text = messages[1]["content"].split("CV:\n", 1)[1]
+        for english, vietnamese in (("Worked on ETL.", "Đã xây dựng quy trình ETL."), ("Contact me at", "Liên hệ"),
+                                    ("Built a churn model with", "Đã xây dựng mô hình dự báo khách hàng rời bỏ bằng"),
+                                    ("Wrote test plans for the web shop.", "Đã viết kế hoạch kiểm thử cho cửa hàng trực tuyến.")):
+            text = text.replace(english, vietnamese)
+        return json.dumps({"text": text}, ensure_ascii=False), {"total_tokens": 9}
+    row = rows[0]
+    content, provenance = public_resumes.prepare(row, 1, 0.0, profile, "rev", complete_fn=faithful)
+    assert "jane.doe" not in sent[0] and "[EMAIL]" in sent[0]  # the LLM sees de-identified text only
+    assert provenance["translated"] and provenance["language"] == "vi" and provenance["origin"] == f"djinni:{row['id']}"
+    assert provenance["licence"] == "MIT" and len(json.dumps(provenance)) < 4096
+    assert "Đã xây dựng quy trình ETL" in preprocess_bytes(content).text
+
+    dropped = lambda _p, m: (json.dumps({"text": "Tóm tắt ngắn."}, ensure_ascii=False), {})
+    with pytest.raises(ValueError, match="placeholders_changed"):
+        public_resumes.prepare(row, 1, 0.0, profile, "rev", complete_fn=dropped)
+    english, provenance = public_resumes.prepare(row, 1, 1.0, None, "rev")
+    assert provenance["language"] == "en" and provenance["translator"] is None
 
 
 def test_eda_flags_words_exclusive_to_one_level():

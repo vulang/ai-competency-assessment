@@ -1,17 +1,22 @@
 # Phase 4 — Annotation, evidence spans and the CV dataset
 
-Status: **tooling complete on 2026-12-01; the dataset itself is not built yet.** Every step from real CV to locked test set now has working, tested code. The steps that need real data or people have not happened yet:
+Status: **tooling complete on 2026-12-01; the dataset itself is not built yet.** Real CVs cannot be collected, so public resumes (source B), most of them translated into Vietnamese, take their place as evaluation data (see [Decisions](#decisions)). Every step from public resume to locked test set has working, tested code. The steps that need an LLM endpoint or a person have not happened yet:
 
-- collecting source-A CVs;
-- measuring PII recall on at least 30 hand-labelled real CVs (deferred from Phase 3);
+- sampling and translating the public resumes;
 - running the LLM annotators;
 - adjudication and test-set review;
-- reaching N ≥ 150 annotated real CVs.
+- reaching N ≥ 150 annotated human-written CVs.
 
 The completion criteria (N ≥ 150, an IAA report, a locked manifest, a leak check in CI) are therefore **not met**; see [Still to do](#still-to-do).
 
 ## Decisions
 
+- **No real CVs: public resumes are the evaluation data** (decided by the project owner on 2026-12-01). Collecting source-A CVs is not possible, so:
+  - **Source B is the Djinni Recruitment Dataset**, English part ([Hugging Face](https://huggingface.co/datasets/lang-uk/recruitment-dataset-candidate-profiles-english); Drushchak & Romanyshyn, UNLP 2024). It holds 210,250 anonymised profiles of IT candidates from djinni.co (2020–2023) under the MIT licence. It is the only candidate found that is IT-only, large, already anonymised and clearly licensed. Other Hugging Face resume sets were rejected: they are small, have no licence, or were scraped from resume sites and relicensed by the uploader.
+  - **Translation.** Profiles are sampled by role, with data and AI roles weighted up and up to half of each role's profiles mentioning AI. By default, 70% are translated into Vietnamese by an LLM and 30% stay in English; Vietnamese IT CVs are often written in English. Each profile is imported once, in one language. The LLM sees only de-identified text, and a translation is rejected if it changes placeholders, its length is implausible, it is not Vietnamese, or it contains an identifier.
+  - **Evaluation sets.** `splits.py build --eval-sources A,B` lets B into validation and test; synthetic CVs (D) never enter them. The manifest and the lock record the policy, and `check` enforces it. A resume and any translation of it share a split through the provenance `origin`.
+  - **Consequences for the thesis.** The claim becomes a method evaluated on human-written public profiles, not on real student CVs. Djinni profiles are shorter (median about 750 characters) and less sectioned than full CVs, come from the Ukrainian IT market, and 70% are machine-translated. These are limitations for Chapter 3, and generalisation to real Vietnamese CVs becomes future work. **Confirm this framing with the supervisor.**
+  - The source-A path (consent, PII gate, `/candidate/cv`) stays in place, unused.
 - **Two LLM annotators, with a person adjudicating** (roadmap §8.2 item 1, decided by the project owner on 2026-12-01). This replaces both Label Studio and the thesis's two human annotators. Two independently configured LLMs label every CV; a person decides the groups they disagree on, and confirms every group of every test-set CV. Consequences for the thesis:
   - **RQ1 measures model–model agreement.** QWK, α and the level-0 agreement in Table 3.2 compare LLM A with LLM B, not two people. The report says so, and Chapter 3 should too.
   - **Tier 3 bias.** Gold labels that come from LLMs favour the LLM classifier of Phase 6. Requiring human review of the whole test set limits this. Report how often the reviewer changed an agreed LLM label (reason `correction` or a changed level under `test_review`).
@@ -90,29 +95,37 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
 | Script | Purpose |
 | --- | --- |
 | `iaa.py` | Thesis Table 3.2 from the export: gold 7 × 4 distribution, QWK per group with bootstrap CI, Krippendorff α (ordinal), level-0 agreement and κ, adjudication rate and reasons, span token F1, level-0 rate, spans per label, excluded CVs. QWK and α match scikit-learn and the `krippendorff` package on a reference set (tested). |
-| `splits.py build` | Groups CVs by pseudonym and near-duplicates. Only complete source-A CVs go to val/test; B/D go to train and C to pretrain. Placement is a seeded hash, so it is stable as data grows. Writes `manifest.json` (no text), the split JSONL files and `review-request.json`. |
+| `splits.py build` | Groups CVs by pseudonym, provenance origin and near-duplicates. Only complete CVs of the evaluation sources (`--eval-sources`, default A; use `A,B`) go to val/test; other sources go to train, C to pretrain, D never to evaluation. Placement is a seeded hash, so it is stable as data grows. Writes `manifest.json` (no text), the split JSONL files and `review-request.json`. |
 | `splits.py lock` | Freezes the test set; refused while any test CV lacks human review. Later builds keep exactly the locked test set. |
-| `splits.py check` | Leak checks on a manifest; CI runs it on every `data/cv-dataset/*/manifest.json`. It checks: non-A or synthetic CVs in val/test, a pseudonym or near-duplicate cluster across splits, pretrain text of an evaluation CV, the lock (IDs and text hash), and human review of test CVs. |
+| `splits.py check` | Leak checks on a manifest; CI runs it on every `data/cv-dataset/*/manifest.json`. It checks: CVs outside the recorded evaluation sources, or synthetic CVs, in val/test; a pseudonym, origin or near-duplicate cluster across splits; pretrain text of an evaluation CV, the lock (IDs and text hash), and human review of test CVs. |
 | `eda.py` | Thesis §3.3: token lengths, section rates, bilingual share, AI-tool frequencies from the dictionary, vocabulary overlap between levels, and shortcut candidates (words nearly exclusive to one level). It leaves out the test split when given a manifest. |
+| `public_resumes.py` | Source B. `sample` draws Djinni profiles by role quota through the Hugging Face datasets-server, with a seeded page order and a local page cache. `translate` de-identifies each profile, translates it (or keeps it in English), renders a DOCX, records provenance (dataset revision, licence, record ID, translator model and prompt) and optionally imports it as source B. |
 | `synthetic_llm.py` | Source D: CVs written by an LLM for target levels. It cycles a focus group through levels 1–3 so every cell gets examples, renders DOCX with invented contacts, records provenance and optionally imports through the API. |
 
 ## Workflow
 
-1. **Consent.** Publish the consent form (Phase 3), covering the LLM endpoint you will use.
-2. **Collect CVs.** Participants upload at `/candidate/cv`.
-3. **PII recall on real CVs.** Hand-label ≥ 30 source-A CVs in `data/cv-private/gold.jsonl`, then run:
+1. **Sample public resumes.** Draw the profiles (about 280 with the default role quota) into the git-ignored `data/cv-private/`:
 
    ```bash
-   PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.evaluate data/cv-private --min-recall 0.98
+   PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.public_resumes sample --out data/cv-private/djinni
    ```
 
-   Paste the printed JSON at `/admin/annotation` → PII recall. If recall is below 0.98, fix the detector, raise `preprocessing_version` and reprocess.
+   Check `sample.json` for shortfalls. Use a larger quota (`--quota "Data Science=60,…"`) to reach N ≥ 150 after exclusions.
+2. **Translate and import.** Set `CV_TRANSLATE_*`, using a model other than the two annotators', then run:
+
+   ```bash
+   PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.public_resumes translate --out data/cv-private/djinni \
+     --upload http://localhost:5000 --token "$ADMIN_TOKEN"
+   ```
+
+   Read a few translations against their originals before importing them all.
+3. **(Only with real CVs)** Consent, collection at `/candidate/cv` and the PII-recall check (`research/evaluate.py`, ≥ 30 hand-labelled CVs) are needed before any source-A CV goes to an LLM.
 4. **Pilot.** Annotate ~20 CVs: run the annotators on a few CVs (`documentIds`), adjudicate, and run `iaa.py`. Revise the prompt, as a new prompt version, or the guide before scaling up (roadmap §8.1).
-5. **Annotate all CVs.** Run the annotators on all Ready source-A CVs (and B/D if used), then work through the adjudication queue.
+5. **Annotate all CVs.** Run the annotators on all Ready source-B CVs (and A/D if used), then work through the adjudication queue.
 6. **Build the splits.** Export the dataset to `data/cv-private/`, then:
 
    ```bash
-   python -m cv_analyzer.research.splits build EXPORT.jsonl --out data/cv-private/cvds-v1
+   python -m cv_analyzer.research.splits build EXPORT.jsonl --out data/cv-private/cvds-v1 --eval-sources A,B
    ```
 
    Paste `review-request.json` at `/admin/annotation`, and review every test CV.
@@ -121,9 +134,11 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
 
 ## Verification
 
-- **Python:** 13 new tests:
+- **Python:** 15 new tests:
   - annotation: quote alignment, the PII guard, labels and issues, the repair turn, outages, profiles and independence, the API with a stubbed HTTP endpoint;
-  - dataset: agreement statistics against reference values, the Table 3.2 report, splits with pseudonym and near-duplicate grouping, locking and leak detection, EDA shortcut detection, synthetic-CV scenarios and rendering.
+  - dataset: agreement statistics against reference values, the Table 3.2 report, splits with pseudonym and near-duplicate grouping, locking and leak detection, EDA shortcut detection, synthetic-CV scenarios and rendering, evaluation on public resumes with a resume and its translation kept together, and sampling, de-identification before translation and translation checks for public resumes.
+
+  A live run sampled 9 real Djinni profiles and rendered them in English; they went through preprocessing with no personal data found and no quality flags.
 
   `ruff` passes. `test_synthetic_corpus_meets_the_recall_target` fails locally (section order 0.857 < 0.9) **on `main` as well**, so it comes from this machine's OCR/font setup, not from Phase 4. CI on Ubuntu passed it for Phase 3.
 - **Backend:** `dotnet test` passes 93 tests (13 new):
@@ -141,10 +156,10 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
 
 ## Still to do
 
-1. **Collect source-A CVs** (target 200–300, minimum 150) under a consent form that names the LLM endpoint.
-2. **Real-CV PII recall (from Phase 3):** ≥ 30 hand-labelled CVs, recall ≥ 0.98 for e-mail, phone and name, and the 50-CV run (text PDF, scanned PDF, DOCX) through the system. Report the results here and in Chapter 3.
+1. **Sample, translate and import source B** (target 200–300 annotated, minimum 150 after exclusions); spot-check translations first.
+2. **Confirm with the supervisor** that public, partly translated profiles may replace real CVs as evaluation data, and how Chapter 3 states the limitation.
 3. **Configure two annotators.** Preferably two different models, and decide self-hosted or commercial (this ties into roadmap §8.2 item 2). Then run the ~20-CV pilot.
 4. **Confirm with the supervisor:** the adjacent-level rule, and reporting LLM–LLM agreement for RQ1.
-5. **Sources B and C:** choose datasets with a verified licence and import them with provenance. Generate source D with `synthetic_llm.py` if class balance needs it.
+5. **Source C and D:** job postings are optional (the Djinni dataset also has a job-description part). Generate source D with `synthetic_llm.py` if class balance needs it.
 6. **Build, review, lock and commit** the cvds-v1 manifest. Then run `iaa.py` and `eda.py`, and fill in the datasheet.
 7. **UI for the Annotator role:** let non-admin adjudicators reach `/admin/annotation` if people other than the owner will adjudicate.

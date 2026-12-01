@@ -118,9 +118,9 @@ def profile_from_env(env=None) -> AnnotatorProfile:
                             temperature=float(get("TEMPERATURE", "0.9")), seed=None)
 
 
-def upload(base_url: str, token: str, name: str, content: bytes, provenance: dict) -> str:
+def upload(base_url: str, token: str, name: str, content: bytes, provenance: dict, source: str = "D") -> str:
     response = httpx.post(f"{base_url.rstrip('/')}/api/admin/cv/import", headers={"Authorization": f"Bearer {token}"},
-                          data={"source": "D", "provenance": json.dumps(provenance, ensure_ascii=False)},
+                          data={"source": source, "provenance": json.dumps(provenance, ensure_ascii=False)},
                           files={"file": (name, content, "application/vnd.openxmlformats-officedocument."
                                                          "wordprocessingml.document")}, timeout=60)
     response.raise_for_status()
