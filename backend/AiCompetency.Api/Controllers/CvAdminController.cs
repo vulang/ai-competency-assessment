@@ -49,7 +49,7 @@ public sealed class CvAdminController(ApplicationDbContext app, VaultDbContext v
                 .GroupBy(r => r.PreprocessingVersion!).ToDictionary(g => g.Key, g => g.Count()),
             Flags = flags,
             ActiveConsents = await vault.CvConsents.CountAsync(c => c.WithdrawnAt == null),
-            Participants = await vault.CvSubjects.CountAsync()
+            Participants = await vault.CvSubjects.CountAsync(s => !s.UserId.StartsWith(CvDataService.ImportSubjectPrefix))
         });
     }
 
@@ -96,6 +96,55 @@ public sealed class CvAdminController(ApplicationDbContext app, VaultDbContext v
             Institutions = CvViews.Json(document.Institutions), Extraction = CvViews.Json(document.Extraction),
             PiiCounts = CvViews.Json(document.PiiCounts)
         });
+    }
+
+    /// <summary>
+    /// Imports a document from source B (public resume, licence checked), C (job posting) or D (synthetic CV)
+    /// through the same preprocessing as uploads (thesis §2.4.1). Provenance is a JSON object such as
+    /// { "dataset": "...", "license": "...", "generator": "...", "scenario": {...} }; it must not link to a person.
+    /// </summary>
+    [HttpPost("import")]
+    [RequestFormLimits(MultipartBodyLengthLimit = 64 * 1024 * 1024)]
+    public async Task<IActionResult> Import(IFormFile? file, [FromForm] string? source, [FromForm] string? provenance,
+        [FromServices] Microsoft.Extensions.Options.IOptions<CvOptions> options, [FromServices] ILogger<CvAdminController> logger,
+        CancellationToken token)
+    {
+        if (source is not ("B" or "C" or "D")) return BadRequest(new { error = "invalid_source", allowed = new[] { "B", "C", "D" } });
+        if (file == null || file.Length == 0) return BadRequest(new { error = "file_required" });
+        if (file.Length > options.Value.MaxUploadBytes)
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, new { error = "file_too_large", options.Value.MaxUploadBytes });
+        string? provenanceJson = null;
+        if (!string.IsNullOrWhiteSpace(provenance))
+        {
+            try
+            {
+                using var parsed = JsonDocument.Parse(provenance);
+                if (parsed.RootElement.ValueKind != JsonValueKind.Object || provenance.Length > 4096)
+                    return BadRequest(new { error = "invalid_provenance" });
+                provenanceJson = parsed.RootElement.GetRawText();
+            }
+            catch (JsonException) { return BadRequest(new { error = "invalid_provenance" }); }
+        }
+        if (source != "D" && provenanceJson == null) return BadRequest(new { error = "provenance_required" });
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, token);
+        var bytes = buffer.ToArray();
+        var format = CvFileTypes.Detect(bytes);
+        if (format == null) return StatusCode(StatusCodes.Status415UnsupportedMediaType, new { error = "unsupported_format" });
+        var hash = CvDataService.Sha256(bytes);
+        if (await vault.CvFiles.AnyAsync(f => f.Sha256 == hash, token)) return Conflict(new { error = "duplicate_file" });
+        CvDocument document;
+        try
+        {
+            document = await data.ImportAsync(CvViews.SafeFileName(file.FileName), bytes, format, source, provenanceJson, Actor, token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("CV import could not be stored: {Error}", ex.GetType().Name);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "storage_unavailable" });
+        }
+        signal.Notify();
+        return Accepted($"/api/admin/cv/documents/{document.Id}", new { document.Id, document.Status, document.Source });
     }
 
     /// <summary>Preprocesses the original again, e.g. after a new preprocessing version.</summary>

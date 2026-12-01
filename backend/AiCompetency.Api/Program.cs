@@ -64,10 +64,15 @@ builder.Services.AddSingleton<AiCompetency.Api.Services.ICvFileStore, AiCompeten
 builder.Services.AddSingleton<AiCompetency.Api.Services.CvProcessingSignal>();
 builder.Services.AddScoped<AiCompetency.Api.Services.CvDataService>();
 builder.Services.AddScoped<AiCompetency.Api.Services.CvProcessor>();
+// Phase 4: two LLM annotators run through cv-analyzer; people adjudicate.
+builder.Services.AddSingleton<AiCompetency.Api.Services.CvAnnotationSignal>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvAnnotationService>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvAnnotator>();
 if (cvOptions.WorkersEnabled)
 {
     builder.Services.AddHostedService<AiCompetency.Api.Services.CvProcessingWorker>();
     builder.Services.AddHostedService<AiCompetency.Api.Services.CvRetentionWorker>();
+    builder.Services.AddHostedService<AiCompetency.Api.Services.CvAnnotationWorker>();
 }
 
 // Register Identity

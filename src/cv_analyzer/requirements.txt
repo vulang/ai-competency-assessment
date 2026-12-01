@@ -2,6 +2,8 @@ fastapi>=0.115,<1
 uvicorn>=0.30,<1
 python-multipart>=0.0.9,<1
 pydantic>=2,<3
+# LLM annotation calls an OpenAI-compatible endpoint (Phase 4).
+httpx>=0.27,<1
 # Libraries that determine preprocessing output are pinned: upgrading one is a preprocessing
 # change and needs a new PREPROCESSING_VERSION (see preprocessing/__init__.py).
 pdfplumber==0.11.10
