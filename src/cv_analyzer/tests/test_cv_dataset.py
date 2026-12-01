@@ -1,0 +1,146 @@
+import json
+import random
+
+import pytest
+
+from cv_analyzer.annotation.framework import from_seed
+from cv_analyzer.annotation.llm import AnnotatorProfile
+from cv_analyzer.preprocessing import preprocess_bytes
+from cv_analyzer.research import eda, iaa, splits, synthetic_llm
+from cv_analyzer.research.dataset import GROUPS
+
+A = [0, 1, 2, 3, 0, 1, 2, 2, 0, 3, 1, 0]
+B = [0, 1, 1, 3, 1, 1, 2, 3, 0, 2, 0, 0]
+WORDS = ("mô hình dữ liệu kiểm thử triển khai đánh giá quy trình hệ thống ứng dụng phân tích báo cáo nhóm sản phẩm "
+         "khách hàng tối ưu python pytorch sql api docker dashboard pipeline chatbot").split()
+
+
+def test_agreement_statistics_match_reference_implementations():
+    # Reference values from the krippendorff package and scikit-learn for the same data.
+    assert iaa.krippendorff_alpha_ordinal(list(zip(A, B))) == pytest.approx(0.82993, abs=1e-4)
+    assert iaa.quadratic_kappa(A, B) == pytest.approx(0.82143, abs=1e-4)
+    assert iaa.cohen_kappa([x == 0 for x in A], [x == 0 for x in B]) == pytest.approx(0.625)
+    assert iaa.quadratic_kappa([2, 2], [2, 2]) == 1.0
+    assert iaa.krippendorff_alpha_ordinal([(1, 1), (1, 1)]) == 1.0
+
+
+def label(group, level, spans=(), issues=()):
+    return {"group": group, "level": level, "spans": list(spans), "rationale": "", "issues": list(issues)}
+
+
+def record(doc_id, pseudo, source="A", levels_a=None, levels_b=None, text=None, reviewed=False, seed=0, state=None):
+    rng = random.Random(seed or doc_id)
+    # Half of the words are unique to the document, so random fixtures are not near-duplicates.
+    text = text or " ".join(rng.choice(WORDS) if k % 2 else f"t{rng.randrange(10 ** 6)}" for k in range(120))
+    levels_a = levels_a or {g: 0 for g in GROUPS}
+    levels_b = levels_b or levels_a
+    span = {"start": 0, "end": 20, "section": "EXPERIENCE", "indicator": None}
+    annotations = [{"annotator_id": f"llm:{x}", "model": f"m-{x}", "prompt_version": "p", "labels": [
+        label(g, lv, [span] if lv else []) for g, lv in levels.items()]} for x, levels in (("A", levels_a), ("B", levels_b))]
+    gold = {}
+    for g in GROUPS:
+        reason = iaa.needs_adjudication(label(g, levels_a[g], [span] if levels_a[g] else []),
+                                        label(g, levels_b[g], [span] if levels_b[g] else []))
+        level = None if reason else min(levels_a[g], levels_b[g])
+        gold[g] = {"level": level, "spans": [span] if level else [], "resolution": "pending" if reason else "agreed",
+                   "needs_adjudication": reason}
+    pending = any(v["level"] is None for v in gold.values())
+    return {"id": doc_id, "pseudo_id": pseudo, "source": source, "is_synthetic": source == "D", "status": "Ready",
+            "text": text, "sections": [{"label": "EXPERIENCE", "start": 0, "end": len(text)}],
+            "languages": {"primary": "vi", "bilingual": False}, "annotations": annotations, "gold": gold,
+            "state": state or ("needs_adjudication" if pending else "complete"), "human_reviewed": reviewed,
+            "framework_version": "cv-v1", "guideline_version": "cv-guide-v1", "preprocessing_version": "pp-v1"}
+
+
+def test_iaa_report_and_table_3_2():
+    records = []
+    for i, (a, b) in enumerate(zip(A, B)):
+        levels_a = {g: a if g == "DATA" else 0 for g in GROUPS}
+        levels_b = {g: b if g == "DATA" else 0 for g in GROUPS}
+        records.append(record(f"d{i:02d}", f"p{i}", levels_a=levels_a, levels_b=levels_b))
+    records.append(record("b00", "pb", source="B"))
+    result = iaa.report(records, "A", iterations=50, seed=1)
+    assert result["agreement"]["by_group"]["DATA"]["qwk"] == pytest.approx(0.82143, abs=1e-4)
+    assert result["agreement"]["documents"] == 12 and result["documents"]["by_source"] == {"A": 12}
+    # Pairs (0, 1) and (1, 0) disagree on evidence; none differ by two levels.
+    assert result["agreement"]["adjudication"]["reasons"] == {"evidence_disagreement": 2}
+    assert result["gold"]["documents"] == 10 and result["agreement"]["span_token_f1"] == 1.0
+    assert "qwk.DATA" in result["confidence_intervals"]
+    table = iaa.table_3_2(result)
+    assert "| Chỉ số | Nền tảng |" in table and "| QWK (A–B) |" in table and "not between people" in table
+
+
+def test_split_keeps_people_and_near_duplicates_together_and_locks_test():
+    records = [record(f"a{i:02d}", f"p{i // 2}", seed=i + 1) for i in range(40)]  # two CVs per person
+    copy = record("b-copy", "pb", source="B", text=records[0]["text"].replace("python", "Python") + " thêm")
+    records += [copy, record("d00", "pd", source="D", seed=99), record("c00", "pc", source="C", seed=98),
+                record("a-open", "px", seed=97, state="needs_adjudication")]
+    manifest, data = splits.build(records, "test-v1", test_ratio=0.3, val_ratio=0.2)
+    placed = {d["id"]: d for d in manifest["documents"]}
+    assert splits.check(manifest) == [f"{d['id']}: test CV without human review"
+                                      for d in manifest["documents"] if d["split"] == "test"]
+    for i in range(0, 40, 2):
+        assert placed[f"a{i:02d}"]["split"] == placed[f"a{i + 1:02d}"]["split"]
+    assert {"a": "a00", "b": "b-copy", "method": "jaccard"} in manifest["near_duplicate_pairs"]
+    if placed["a00"]["split"] == "train":
+        assert placed["b-copy"]["split"] == "train"
+    else:
+        assert "b-copy" not in placed
+    assert placed["d00"]["split"] == "train" and placed["c00"]["split"] == "pretrain"
+    assert {"id": "a-open", "source": "A", "reason": "needs_adjudication"} in manifest["excluded"]
+    test_ids = sorted(d["id"] for d in manifest["documents"] if d["split"] == "test")
+    assert test_ids and {d["source"] for d in manifest["documents"] if d["split"] in ("val", "test")} == {"A"}
+    assert sorted(r["id"] for r in data["test"]) == test_ids
+
+    # Review the test CVs, lock, and rebuild with more data: the test set does not move.
+    reviewed = [dict(r, human_reviewed=r["id"] in test_ids) for r in records]
+    manifest, _ = splits.build(reviewed, "test-v1", test_ratio=0.3, val_ratio=0.2)
+    assert splits.check(manifest) == []
+    test = [(d["id"], d["text_sha256"]) for d in manifest["documents"] if d["split"] == "test"]
+    lock = {"test_ids": sorted(i for i, _ in test), "test_sha256": splits.lock_digest(test)}
+    grown = reviewed + [record(f"n{i:02d}", f"q{i}", seed=200 + i) for i in range(30)]
+    rebuilt, _ = splits.build(grown, "test-v2", test_ratio=0.3, val_ratio=0.2, lock=lock)
+    assert sorted(d["id"] for d in rebuilt["documents"] if d["split"] == "test") == lock["test_ids"]
+    assert splits.check(rebuilt, lock) == []
+
+    # The check catches a synthetic CV in validation, a person split across sets and a changed test text.
+    tampered = json.loads(json.dumps(rebuilt))
+    moved = next(d for d in tampered["documents"] if d["id"] == "d00")
+    moved["split"] = "val"
+    tampered["documents"][0]["text_sha256"] = "0" * 64 if tampered["documents"][0]["split"] == "test" else \
+        tampered["documents"][0]["text_sha256"]
+    first_train = next(d for d in tampered["documents"] if d["split"] == "train" and d["source"] == "A")
+    first_train["pseudo_id"] = next(d for d in tampered["documents"] if d["split"] == "test")["pseudo_id"]
+    problems = splits.check(tampered, lock)
+    assert "d00: source D in val" in problems
+    assert any(p.startswith("pseudonym") for p in problems)
+
+
+def test_eda_flags_words_exclusive_to_one_level():
+    records = []
+    for i in range(30):
+        level = 2 if i < 10 else 0
+        text = " ".join(random.Random(i).choice(WORDS) for _ in range(80)) + (" kaggle" if level == 2 else "") + " python"
+        records.append(record(f"e{i:02d}", f"pe{i}", text=text, levels_a={g: level if g == "DATA" else 0 for g in GROUPS}))
+    result = eda.analyse(records, min_df=5, purity=0.9)
+    flagged = {t["term"] for t in result["shortcut_candidates"]["DATA"]}
+    assert "kaggle" in flagged and "python" not in flagged
+    assert result["tool_document_frequency"]["A"]["Python"] > 0
+    assert result["tokens"]["A"]["n"] == 30
+    assert "Shortcut candidates" in eda.markdown(result)
+
+
+def test_synthetic_llm_scenarios_cover_every_group_and_level():
+    plans = synthetic_llm.scenarios(21, seed=3)
+    assert {(p["focus"], p["levels"][p["focus"]]) for p in plans} == {(g, lv) for g in GROUPS for lv in (1, 2, 3)}
+    framework = from_seed()
+    profile = AnnotatorProfile(name="synth", base_url="http://llm.test/v1", model="m", api_key="", prompt_version="synth-v1")
+    reply = json.dumps({"sections": [{"heading": "KINH NGHIỆM", "lines": ["Xây dựng pipeline dữ liệu cho chatbot."]},
+                                     {"heading": "KỸ NĂNG", "lines": ["Python, SQL"]}]}, ensure_ascii=False)
+    sent = []
+    content, provenance = synthetic_llm.generate(plans[0], framework, profile, 3,
+                                                 complete_fn=lambda p, m: (sent.append(m), (reply, {}))[1])
+    assert "target level" in sent[0][1]["content"] and len(json.dumps(provenance)) < 4096
+    result = preprocess_bytes(content)
+    assert "Xây dựng pipeline dữ liệu" in result.text and "@example.org" not in result.text
+    assert provenance["scenario"]["levels"] == plans[0]["levels"]
