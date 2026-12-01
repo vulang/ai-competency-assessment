@@ -64,3 +64,22 @@ Phase 4; do not claim validated agreement or coverage yet.
 The project owner confirmed expert approval of Appendices A/B; `cv-v1` is the active CV
 version. Retain the draft and all indicator codes so existing annotations remain
 interpretable. Use the admin editor to copy and review any later rubric revision.
+
+## LLM annotation and adjudication (Phase 4)
+
+The project owner decided on 2026-12-01 that two independently configured LLMs annotate each CV under this
+guide, as `cv-guide-v1`, and that a person adjudicates (see [Phase 4](phase-4-progress.md)). The rules above
+are given to both LLMs in their prompts. The LLMs quote evidence; the system locates each quote in the stored
+text, so spans keep the offsets this guide requires.
+
+A person decides a group at `/admin/annotation` when:
+
+- the two levels differ by two or more;
+- one annotator finds evidence and the other gives 0;
+- a level 1–3 has no located span;
+- a label is missing.
+
+Adjacent non-zero levels take the lower one. Equal levels are kept. When deciding, apply this guide to the CV
+text, not to the annotators' rationales. Every level 1–3 needs at least one span with an indicator of the same
+group. Use reason `correction` to change a label both annotators agreed on, and `test_review` when confirming
+the groups of a test-set CV. All seven groups of every test-set CV are confirmed by a person.

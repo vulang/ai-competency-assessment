@@ -337,21 +337,25 @@ Chi tiết: [phase-3-progress.md](phase-3-progress.md).
 
 ### Phase 4 — Gán nhãn kép, span bằng chứng và bộ dữ liệu CV
 
+**Trạng thái: Đang thực hiện — công cụ hoàn thành ngày 2026-12-01, bộ dữ liệu chưa xây.** Chủ dự án quyết định ngày 2026-12-01 dùng **hai LLM gán nhãn độc lập và một người phân xử** thay cho Label Studio và hai người gán nhãn (§8.2 mục 1). Vì vậy độ nhất trí ở RQ1 là giữa hai mô hình, và toàn bộ CV tập test phải được người duyệt. Còn lại các việc cần dữ liệu thật và con người: thu thập CV nguồn A, đo recall PII trên ≥ 30 CV thật, chạy hai LLM, phân xử, khóa tập test với N ≥ 150.
+
+Chi tiết: [phase-4-progress.md](phase-4-progress.md).
+
 **Liên hệ luận văn:** §2.3, §2.4.1–2.4.4, §3.2, §3.3.
 
 **Mục tiêu:** Bộ dữ liệu CV tiếng Việt khử định danh, gán nhãn kép 7 nhóm × 4 mức kèm span, có số liệu độ nhất trí giữa người gán nhãn, và tập test khóa kín.
 
 **Công việc**
 
-- [ ] **Kiểm chứng khử định danh trên CV thật (chuyển từ Phase 3):** trước khi gán nhãn, gán tay PII cho ≥ 30 CV nguồn A (`data/cv-private/gold.jsonl`) và đạt **recall ≥ 0.98** cho email/điện thoại/tên; chạy lượt 50 CV (PDF text, PDF scan, DOCX) qua hệ thống. Nếu chưa đạt, sửa bộ phát hiện và tăng `preprocessing_version` rồi xử lý lại. Cần phiếu đồng thuận đã xuất bản.
-- [ ] **Công cụ gán nhãn:** khuyến nghị **tích hợp Label Studio** (tự host, hỗ trợ gán span và nhãn phân loại) bằng template 7 nhóm × 4 mức; viết adapter import/export giữa `cv_documents` và Label Studio. Phương án dự phòng là màn gán nhãn nội bộ (Angular) để highlight span và chọn mức.
-- [ ] **Ràng buộc nhãn:** nhãn 1–3 bắt buộc có ít nhất 1 span, nếu không hệ thống chặn hoặc đưa vào hàng phân xử.
-- [ ] **Quy trình gán nhãn kép:** phân công 2 người độc lập cho mỗi CV nguồn A; người thứ 3 **phân xử** khi lệch từ 2 mức trở lên hoặc bất đồng giữa 0 và có bằng chứng (§2.4.2). Bảng `annotations` và `adjudications` có `annotator_id`, `guideline_version`.
-- [ ] **Chỉ số chất lượng nhãn:** QWK theo từng nhóm, Krippendorff α (ordinal) toàn cấu trúc, mức nhất trí cho quyết định 0 và ≠0, tỷ lệ phân xử, chồng lấn span (F1 token). Xuất tự động **Bảng 3.2**.
-- [ ] **Nguồn dữ liệu B, C, D** (§2.4.1): import resume công khai (kiểm tra giấy phép), tin tuyển dụng (để làm từ điển và tiền huấn luyện), sinh **CV tổng hợp bằng LLM** theo kịch bản mức/nhóm. Bắt buộc gắn `is_synthetic` và `source`.
-- [ ] **Chia tập chống rò rỉ** (§2.4.4): chia theo `pseudo_id` (mọi phiên bản của cùng một người nằm chung partition); kiểm tra trùng lặp gần đúng bằng MinHash/SimHash và cosine embedding; **test chỉ gồm nguồn A** và được khóa (hash manifest, chỉ mở một lần); dữ liệu B, C, D chỉ đi vào train. Test tự động sẽ fail nếu vi phạm.
-- [ ] **Phiên bản dữ liệu:** snapshot JSONL theo version (DVC hoặc artifact MLflow); viết **datasheet** cho bộ dữ liệu.
-- [ ] **EDA** (§3.3): độ dài theo token, tỷ lệ có từng section, tỷ lệ song ngữ, tần suất công cụ, chồng lấn từ vựng giữa các lớp, **cảnh báo shortcut** (từ khóa gần như độc quyền một lớp).
+- [ ] **Kiểm chứng khử định danh trên CV thật (chuyển từ Phase 3):** trước khi gán nhãn, gán tay PII cho ≥ 30 CV nguồn A (`data/cv-private/gold.jsonl`) và đạt **recall ≥ 0.98** cho email/điện thoại/tên; chạy lượt 50 CV (PDF text, PDF scan, DOCX) qua hệ thống. Nếu chưa đạt, sửa bộ phát hiện và tăng `preprocessing_version` rồi xử lý lại. Cần phiếu đồng thuận đã xuất bản. — *Cổng đã được cài đặt: CV nguồn A chỉ được gửi tới LLM khi đã ghi nhận một lần đo đạt cho đúng `preprocessing_version`. Chưa đo vì chưa có CV thật.*
+- [x] **Công cụ gán nhãn:** khuyến nghị **tích hợp Label Studio** (tự host, hỗ trợ gán span và nhãn phân loại) bằng template 7 nhóm × 4 mức; viết adapter import/export giữa `cv_documents` và Label Studio. Phương án dự phòng là màn gán nhãn nội bộ (Angular) để highlight span và chọn mức. — *Thay bằng hai LLM gán nhãn (`POST /annotate` trong cv-analyzer, endpoint tương thích OpenAI) và màn phân xử nội bộ `/admin/annotation`: chọn đoạn văn để thêm span, mọi lần đọc đều ghi nhật ký.*
+- [x] **Ràng buộc nhãn:** nhãn 1–3 bắt buộc có ít nhất 1 span, nếu không hệ thống chặn hoặc đưa vào hàng phân xử. — *Nhãn LLM thiếu span → `missing_span` → phân xử; quyết định của người bị API và ràng buộc CHECK chặn.*
+- [x] **Quy trình gán nhãn kép:** phân công 2 người độc lập cho mỗi CV nguồn A; người thứ 3 **phân xử** khi lệch từ 2 mức trở lên hoặc bất đồng giữa 0 và có bằng chứng (§2.4.2). Bảng `annotations` và `adjudications` có `annotator_id`, `guideline_version`. — *Hai LLM (khác model hoặc prompt) thay cho hai người; lệch đúng 1 mức (đều ≠ 0) lấy mức thấp hơn — cần xác nhận với giảng viên.*
+- [x] **Chỉ số chất lượng nhãn:** QWK theo từng nhóm, Krippendorff α (ordinal) toàn cấu trúc, mức nhất trí cho quyết định 0 và ≠0, tỷ lệ phân xử, chồng lấn span (F1 token). Xuất tự động **Bảng 3.2**. — *`research/iaa.py`, kèm khoảng tin cậy bootstrap; chưa có số liệu.*
+- [ ] **Nguồn dữ liệu B, C, D** (§2.4.1): import resume công khai (kiểm tra giấy phép), tin tuyển dụng (để làm từ điển và tiền huấn luyện), sinh **CV tổng hợp bằng LLM** theo kịch bản mức/nhóm. Bắt buộc gắn `is_synthetic` và `source`. — *Đã có `POST /api/admin/cv/import` (bắt buộc ghi nguồn gốc cho B/C) và `research/synthetic_llm.py`; chưa chọn bộ dữ liệu B/C.*
+- [x] **Chia tập chống rò rỉ** (§2.4.4): chia theo `pseudo_id` (mọi phiên bản của cùng một người nằm chung partition); kiểm tra trùng lặp gần đúng bằng MinHash/SimHash và cosine embedding; **test chỉ gồm nguồn A** và được khóa (hash manifest, chỉ mở một lần); dữ liệu B, C, D chỉ đi vào train. Test tự động sẽ fail nếu vi phạm. — *`research/splits.py` (MinHash + cosine TF-IDF; cosine embedding bổ sung ở Phase 6); `splits check` chạy trong CI trên `data/cv-dataset/*/manifest.json`.*
+- [ ] **Phiên bản dữ liệu:** snapshot JSONL theo version (DVC hoặc artifact MLflow); viết **datasheet** cho bộ dữ liệu. — *Snapshot JSONL + manifest có hash (commit manifest, không commit văn bản); [datasheet](cv-datasheet.md) mới là khung.*
+- [x] **EDA** (§3.3): độ dài theo token, tỷ lệ có từng section, tỷ lệ song ngữ, tần suất công cụ, chồng lấn từ vựng giữa các lớp, **cảnh báo shortcut** (từ khóa gần như độc quyền một lớp). — *`research/eda.py`; chưa có số liệu.*
 
 **Tiêu chí hoàn thành:** có tối thiểu N ≥ 150 CV nguồn A gán nhãn kép (mục tiêu 200–300); báo cáo IAA đầy đủ; manifest train/val/test được khóa; script kiểm tra rò rỉ chạy trong CI.
 
@@ -538,7 +542,7 @@ Chi tiết: [phase-3-progress.md](phase-3-progress.md).
 
 ### 8.2. Quyết định cần chốt với giảng viên hướng dẫn
 
-1. **Công cụ gán nhãn:** Label Studio (khuyến nghị, nhanh) hay xây trong hệ thống?
+1. **Công cụ gán nhãn:** Label Studio (khuyến nghị, nhanh) hay xây trong hệ thống? — *Đã chốt ngày 2026-12-01: hai LLM gán nhãn độc lập, người phân xử trên màn nội bộ; endpoint LLM cấu hình được (tương thích OpenAI).*
 2. **Nhà cung cấp LLM cho Tầng 3:** API thương mại (OpenAI…) hay tự host (gpt-oss qua vLLM)? Quyết định này ảnh hưởng chi phí, độ ổn định và rủi ro dữ liệu.
 3. **Mã IRT/CAT/BKT:** giữ sau feature flag (khuyến nghị) hay gỡ khỏi codebase? — *Phase 2: giữ sau `Features:AdaptiveTesting` (mặc định tắt).*
 4. **Câu hỏi tự luận/tình huống trong đề thực nghiệm:** loại khỏi phân tích CTT hay chấm bằng rubric? Luận văn hiện chỉ mô tả CTT cho câu khách quan. — *Đã chốt: chỉ dùng câu khách quan cho đề thực nghiệm và CTT (chủ dự án xác nhận giảng viên đồng ý ngày 2026-11-04).*

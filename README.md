@@ -138,6 +138,8 @@ GitHub Actions runs backend/Testcontainers, frontend lint/tests/production build
 - [Phase 1 completion and verification](docs/phase-1-progress.md)
 - [Phase 2 test branch, CTT method and verification](docs/phase-2-progress.md)
 - [Phase 3 CV intake, preprocessing, de-identification and verification](docs/phase-3-progress.md)
+- [Phase 4 annotation, dataset tooling and verification](docs/phase-4-progress.md)
+- [CV dataset datasheet](docs/cv-datasheet.md)
 - [CV annotation guide](docs/annotation-guide.md)
 - [Approved Appendices A/B](docs/appendix-a-b-v1.md)
 - [Appendix C draft: consent form and de-identification](docs/appendix-c-draft.md)
