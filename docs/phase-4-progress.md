@@ -137,6 +137,8 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
   - an annotation run, which answers `annotator_not_configured` because acceptance has no LLM endpoint;
   - the export, with no PII values in it.
 
+  Passed locally on 2026-12-01 with `VALIDATION_REUSE_IMAGES=1 VALIDATION_TMPFS=1`, because the Docker disk was full; the PII storage scan passed too. Hosted CI has not run on this branch yet.
+
 ## Still to do
 
 1. **Collect source-A CVs** (target 200–300, minimum 150) under a consent form that names the LLM endpoint.
