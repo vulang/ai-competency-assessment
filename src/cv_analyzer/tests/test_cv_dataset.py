@@ -1,7 +1,9 @@
+import hashlib
 import json
 import random
 from collections import Counter
 
+import httpx
 import pytest
 
 from cv_analyzer.annotation.framework import from_seed
@@ -154,24 +156,33 @@ def test_split_can_evaluate_on_public_resumes_and_keeps_a_resume_with_its_transl
     assert f"{first['id']}: source B in {first['split']}" in problems
 
 
-def test_public_resumes_sampling_and_faithful_translation():
+def test_public_resumes_sampling_and_faithful_translation(tmp_path):
     roles = ["Data Science", "QA", "Artist"]
-    pages = {offset: [{"id": f"r{offset + k}", "Primary Keyword": roles[(offset + k) % 3],
-                       "Position": "3 years of exp || Python || Data Scientist",
-                       "CV": ("Built a churn model with scikit-learn. " if roles[(offset + k) % 3] == "Data Science" and k % 2
-                              else "Wrote test plans for the web shop. ") * 20,
-                       "Highlights": "Reduced churn by 5%", "Moreinfo": "Contact me at jane.doe@mail.com. " + "Worked on ETL. " * 20}
-                      for k in range(100)] for offset in range(0, 1000, 100)}
-    rows, shortfall = public_resumes.sample(1000, {"Data Science": 4, "QA": 3}, seed=1, ai_share=0.5,
-                                            fetch=lambda offset: pages[offset])
-    assert Counter(r["Primary Keyword"] for r in rows) == {"Data Science": 4, "QA": 3} and shortfall == {}
-    assert sum(r["_ai_mention"] for r in rows if r["Primary Keyword"] == "Data Science") == 2
-    assert not any(r["_ai_mention"] for r in rows if r["Primary Keyword"] == "QA")  # topped up: QA never mentions AI here
-    _, short = public_resumes.sample(1000, {"Data Science": 400}, seed=1, ai_share=0.5, fetch=lambda offset: pages[offset])
+    rows = [{"id": f"r{k}", "Primary Keyword": roles[k % 3], "Position": "3 years of exp || Python || Data Scientist",
+             "CV": ("Built a churn model with scikit-learn. " if roles[k % 3] == "Data Science" and k % 2
+                    else "Wrote test plans for the web shop. ") * 20,
+             "Highlights": "Reduced churn by 5%", "Moreinfo": "Contact me at jane.doe@mail.com. " + "Worked on ETL. " * 20,
+             "English Level": "upper", "Experience Years": 3.0} for k in range(1000)]
+    rows.append(dict(rows[0], id="short", CV="Too short."))
+    candidates = public_resumes.candidates_from_rows(rows, {"Data Science", "QA"})
+    assert len(candidates) == 667 and not any(c["id"] == "short" for c in candidates)
+    chosen, shortfall = public_resumes.sample(candidates, {"Data Science": 4, "QA": 3}, seed=1, ai_share=0.5)
+    assert Counter(c["Primary Keyword"] for c in chosen) == {"Data Science": 4, "QA": 3} and shortfall == {}
+    assert sum(c["_ai_mention"] for c in chosen if c["Primary Keyword"] == "Data Science") == 2
+    assert not any(c["_ai_mention"] for c in chosen if c["Primary Keyword"] == "QA")  # topped up: QA never mentions AI here
+    # The draw depends on the seed and the IDs only, not on the order of the file.
+    again, _ = public_resumes.sample(candidates[::-1], {"Data Science": 4, "QA": 3}, seed=1, ai_share=0.5)
+    assert [c["id"] for c in again] == [c["id"] for c in chosen]
+    _, short = public_resumes.sample(candidates, {"Data Science": 400}, seed=1, ai_share=0.5)
     assert short == {"Data Science": 400 - 334}
-    again, _ = public_resumes.sample(1000, {"Data Science": 4, "QA": 3}, seed=1, ai_share=0.5,
-                                     fetch=lambda offset: pages[offset])
-    assert [r["id"] for r in again] == [r["id"] for r in rows]
+
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+    path = tmp_path / "djinni.parquet"
+    pq.write_table(pa.Table.from_pylist(rows), path)
+    assert public_resumes.candidates_from_parquet(path, {"Data Science", "QA"}) == candidates  # RE2 agrees with re
+    assert public_resumes.rows_by_id(path, ["r5", "r1"]) == [rows[5], rows[1]]
+    row = rows[int(chosen[0]["id"][1:])]
 
     profile = AnnotatorProfile(name="translate", base_url="http://llm.test/v1", model="m-t", api_key="",
                                prompt_version="translate-v1")
@@ -185,7 +196,6 @@ def test_public_resumes_sampling_and_faithful_translation():
                                     ("Wrote test plans for the web shop.", "Đã viết kế hoạch kiểm thử cho cửa hàng trực tuyến.")):
             text = text.replace(english, vietnamese)
         return json.dumps({"text": text}, ensure_ascii=False), {"total_tokens": 9}
-    row = rows[0]
     content, provenance = public_resumes.prepare(row, 1, 0.0, profile, "rev", complete_fn=faithful)
     assert "jane.doe" not in sent[0] and "[EMAIL]" in sent[0]  # the LLM sees de-identified text only
     assert provenance["translated"] and provenance["language"] == "vi" and provenance["origin"] == f"djinni:{row['id']}"
@@ -197,6 +207,37 @@ def test_public_resumes_sampling_and_faithful_translation():
         public_resumes.prepare(row, 1, 0.0, profile, "rev", complete_fn=dropped)
     english, provenance = public_resumes.prepare(row, 1, 1.0, None, "rev")
     assert provenance["language"] == "en" and provenance["translator"] is None
+
+
+def test_public_resumes_download_resumes_after_a_dropped_connection(tmp_path):
+    content = bytes(range(256)) * 400
+    ranges = []
+
+    class Dropped(httpx.SyncByteStream):
+        def __iter__(self):
+            yield content[:30_000]
+            raise httpx.RemoteProtocolError("peer closed connection")
+
+    def handler(request):
+        if "/tree/" in request.url.path:
+            return httpx.Response(200, json=[{"path": public_resumes.PARQUET, "lfs": {
+                "size": len(content), "oid": hashlib.sha256(content).hexdigest()}}])
+        ranges.append(request.headers.get("Range"))
+        if len(ranges) == 1:
+            return httpx.Response(200, stream=Dropped())
+        start = int(request.headers["Range"].split("=")[1].rstrip("-"))
+        return httpx.Response(206, content=content[start:])
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    path = public_resumes.download(tmp_path, "abc123", client=client, wait=lambda _: None)
+    assert path.read_bytes() == content and ranges == [None, "bytes=30000-"]
+    assert public_resumes.download(tmp_path, "abc123", client=client) == path and len(ranges) == 2  # cached
+
+    corrupt = httpx.Client(transport=httpx.MockTransport(lambda r: handler(r) if "/tree/" in r.url.path
+                                                         else httpx.Response(200, content=b"x" * len(content))))
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        public_resumes.download(tmp_path / "other", "abc123", client=corrupt, wait=lambda _: None)
+    assert not list((tmp_path / "other").iterdir())
 
 
 def test_eda_flags_words_exclusive_to_one_level():
