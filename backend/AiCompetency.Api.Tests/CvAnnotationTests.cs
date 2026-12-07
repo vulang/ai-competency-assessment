@@ -38,8 +38,27 @@ public class CvAnnotationRulesTests
         var resolved = CvAnnotationRules.Resolve("DATA", Label(0), Label(3), adjudication);
         Assert.Equal(("adjudicated", 2), (resolved.Resolution, resolved.Level));
         Assert.Equal(new CvSpan(1, 4, "SKILLS", "DATA.2.1"), Assert.Single(resolved.Spans));
-        var both = CvAnnotationRules.Resolve("DATA", Label(1), Label(2) with { Spans = [new CvSpan(0, 5, "EXPERIENCE", "DATA.1.1"), new CvSpan(9, 12, "PROJECTS", "DATA.2.2")] }, null);
+        var both = CvAnnotationRules.Resolve("DATA", Label(2), Label(2) with { Spans = [new CvSpan(0, 5, "EXPERIENCE", "DATA.1.1"), new CvSpan(9, 12, "PROJECTS", "DATA.2.2")] }, null);
         Assert.Equal(2, both.Spans.Count); // spans of both annotators, without duplicates
+    }
+
+    [Fact]
+    public void SpansCitingAnIndicatorAboveTheResolvedLevelAreDropped()
+    {
+        static CvGroupLabel Cited(int level, params string[] indicators) => new("DATA", level,
+            [.. indicators.Select((code, i) => new CvSpan(10 * i, 10 * i + 5, "EXPERIENCE", code))], "", []);
+        // Adjacent levels: the higher annotator's evidence for its own level does not stay on the lower label.
+        var adjacent = CvAnnotationRules.Resolve("DATA", Cited(1, "DATA.1.1"), Cited(2, "DATA.1.3", "DATA.2.2"), null);
+        Assert.Equal(("lower_of_adjacent", 1), (adjacent.Resolution, adjacent.Level));
+        Assert.Equal(["DATA.1.1", "DATA.1.3"], adjacent.Spans.Select(s => s.Indicator!));
+        // Equal levels drop an indicator cited above them too.
+        var agreed = CvAnnotationRules.Resolve("DATA", Cited(2, "DATA.2.1", "DATA.3.1"), Cited(2, "DATA.2.2"), null);
+        Assert.Equal(["DATA.2.1", "DATA.2.2"], agreed.Spans.Select(s => s.Indicator!));
+        // A level 1–3 left with no span goes to a person.
+        var none = CvAnnotationRules.Resolve("DATA", Cited(1, "DATA.2.2"), Cited(1, "DATA.3.1"), null);
+        Assert.Equal(("pending", "missing_span"), (none.Resolution, none.NeedsAdjudication));
+        Assert.Equal(2, CvAnnotationRules.IndicatorLevel("FUTURE_OF_WORK.2.1"));
+        Assert.Null(CvAnnotationRules.IndicatorLevel("DATA"));
     }
 
     [Fact]

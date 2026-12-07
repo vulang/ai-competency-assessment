@@ -18,8 +18,10 @@ public sealed record CvGroupResolution(string Group, int? Level, List<CvSpan> Sp
 /// when the levels differ by two or more, when one annotator finds evidence and the other does not, or
 /// when a label is unusable (missing, out of range, or 1–3 without a located span). Equal levels are
 /// kept. Adjacent non-zero levels take the lower one: the thesis leaves this case to the rule, and the
-/// lower level never claims more than both annotators found. Spans of both annotators are kept.
-/// An adjudication overrides both annotators.
+/// lower level never claims more than both annotators found. Spans of both annotators are kept, except
+/// those citing an indicator above the resolved level (guide v3: no span may cite an indicator above its
+/// label's level), so the higher annotator's evidence for its own level does not stay on a lower label;
+/// a level 1–3 left with no span goes to a person. An adjudication overrides both annotators.
 /// </summary>
 public static class CvAnnotationRules
 {
@@ -49,6 +51,10 @@ public static class CvAnnotationRules
 
     public static List<CvSpan> ParseSpans(string json) => JsonSerializer.Deserialize<List<CvSpan>>(json, Json) ?? [];
 
+    /// <summary>Level of an indicator code such as DATA.2.1 (group, level, number), or null for any other code.</summary>
+    public static int? IndicatorLevel(string? indicator) =>
+        indicator?.Split('.') is [_, var level, _] && int.TryParse(level, out var value) ? value : null;
+
     public static CvGroupResolution Resolve(string group, CvGroupLabel? a, CvGroupLabel? b, CvAdjudication? adjudication)
     {
         if (adjudication != null)
@@ -58,9 +64,11 @@ public static class CvAnnotationRules
         if (a.Issues.Contains(MissingSpan) || b.Issues.Contains(MissingSpan)) return new(group, null, [], Pending, MissingSpan);
         if ((la == 0) != (lb == 0)) return new(group, null, [], Pending, EvidenceDisagreement);
         if (Math.Abs(la - lb) >= 2) return new(group, null, [], Pending, LevelGap);
-        var spans = a.Spans.Concat(b.Spans).DistinctBy(s => (s.Start, s.End, s.Indicator))
-            .OrderBy(s => s.Start).ThenBy(s => s.End).ToList();
-        return la == lb ? new(group, la, spans, Agreed, null) : new(group, Math.Min(la, lb), spans, LowerOfAdjacent, null);
+        var level = Math.Min(la, lb);
+        var spans = a.Spans.Concat(b.Spans).Where(s => IndicatorLevel(s.Indicator) is not { } cited || cited <= level)
+            .DistinctBy(s => (s.Start, s.End, s.Indicator)).OrderBy(s => s.Start).ThenBy(s => s.End).ToList();
+        if (level > 0 && spans.Count == 0) return new(group, null, [], Pending, MissingSpan);
+        return new(group, level, spans, la == lb ? Agreed : LowerOfAdjacent, null);
     }
 
     /// <summary>Resolution of every group in framework order.</summary>
