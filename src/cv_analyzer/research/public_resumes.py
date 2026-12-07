@@ -16,18 +16,23 @@ translate  For each sampled profile, de-identifies the text with the analysis pi
            it into Vietnamese without adding or dropping content. Each profile becomes one DOCX,
            optionally imported as source B with its provenance. The original and its translation are
            never both imported; the provenance "origin" keeps any later copy in the same split.
+           Profiles already in provenance.jsonl are skipped, so a run can be stopped and resumed.
+           Roles take turns, so --limit N (stop after N new profiles, to read a few translations
+           first) covers every role; a later run with --upload imports those from their saved DOCX
+           before it carries on.
 
 Configure the translator like the annotators: CV_TRANSLATE_BASE_URL / CV_TRANSLATE_MODEL /
 CV_TRANSLATE_API_KEY, falling back to CV_LLM_*. Use a model other than the two annotators'.
 
 Usage:
   python -m cv_analyzer.research.public_resumes sample --out DIR [--seed 13] [--quota "Data Science=60,..."]
-  python -m cv_analyzer.research.public_resumes translate --out DIR [--english-share 0.3]
-         [--upload http://localhost:5000 --token TOKEN]
+  python -m cv_analyzer.research.public_resumes translate --out DIR [--english-share 0.3] [--limit N]
+         [--upload http://localhost:5080 --token TOKEN]
 """
 import argparse
 import hashlib
 import io
+import itertools
 import json
 import math
 import os
@@ -261,6 +266,61 @@ def prepare(row: dict, seed: int, english_share: float, profile: AnnotatorProfil
     return render(text), provenance
 
 
+def translate_all(out: Path, rows: list[dict], seed: int, english_share: float, profile: AnnotatorProfile | None,
+                  revision: str | None, limit: int | None = None, upload_fn=None, complete_fn=complete) -> Counter:
+    """Prepare up to `limit` profiles not yet in out/provenance.jsonl, and count what happened.
+
+    upload_fn(name, content, provenance) imports one DOCX and returns its document ID. It first imports
+    earlier records that were never imported (a --limit spot-check without --upload) from their saved
+    DOCX, so the profiles read during a spot-check are not left out of the dataset.
+    """
+    log_path = out / "provenance.jsonl"
+    records = _read_log(log_path)
+    outcome = Counter()
+    with open(log_path, "a", encoding="utf-8") as log:
+        def keep(record):
+            records[record["record_id"]] = record
+            log.write(json.dumps(record, ensure_ascii=False) + "\n")
+            log.flush()
+
+        for record in [r for r in records.values() if upload_fn and not r.get("document_id")]:
+            provenance = {k: v for k, v in record.items() if k not in ("file", "document_id")}
+            keep({**record, "document_id": upload_fn(record["file"], (out / record["file"]).read_bytes(), provenance)})
+            outcome["imported_earlier"] += 1
+        for row in _by_role_in_turn([r for r in rows if r["id"] not in records]):
+            if limit is not None and outcome["prepared"] >= limit:
+                break
+            try:
+                content, provenance = prepare(row, seed, english_share, profile, revision, complete_fn)
+            except (LlmUnavailable, ValueError, KeyError) as exc:  # ValueError covers a malformed JSON reply
+                outcome[f"skipped: {exc or type(exc).__name__}"] += 1
+                continue
+            name = f"djinni-{row['id']}-{provenance['language']}.docx"
+            (out / name).write_bytes(content)
+            document_id = upload_fn(name, content, provenance) if upload_fn else None
+            keep({"file": name, **provenance, **({"document_id": document_id} if document_id else {})})
+            outcome["prepared"] += 1
+            print(f"{name}: {provenance['primary_keyword']}", flush=True)
+    outcome["remaining"] = sum(row["id"] not in records for row in rows)
+    return outcome
+
+
+def _by_role_in_turn(rows: list[dict]) -> list[dict]:
+    """One profile per role in turn, so a limited or stopped run covers every role."""
+    by_role: dict = {}
+    for row in rows:
+        by_role.setdefault(row.get("Primary Keyword"), []).append(row)
+    return [row for turn in itertools.zip_longest(*by_role.values()) for row in turn if row is not None]
+
+
+def _read_log(path: Path) -> dict[str, dict]:
+    """Records by profile ID; a later line (the import of a spot-checked profile) replaces an earlier one."""
+    if not path.exists():
+        return {}
+    records = (json.loads(line) for line in open(path, encoding="utf-8") if line.strip())
+    return {record["record_id"]: record for record in records}
+
+
 def translator_from_env(env=None) -> AnnotatorProfile | None:
     env = os.environ if env is None else env
 
@@ -292,6 +352,7 @@ def main() -> None:
     t = commands.add_parser("translate")
     t.add_argument("--out", type=Path, required=True)
     t.add_argument("--english-share", type=float, default=0.3)
+    t.add_argument("--limit", type=int, help="prepare at most this many new profiles, e.g. to read a few first")
     t.add_argument("--upload", help="API base URL; imports each CV as source B")
     t.add_argument("--token", help="admin access token for --upload")
     args = parser.parse_args()
@@ -319,27 +380,24 @@ def main() -> None:
     profile = translator_from_env()
     if profile is None and args.english_share < 1:
         sys.exit("Set CV_TRANSLATE_MODEL or CV_LLM_MODEL (and BASE_URL / API_KEY) for the translator.")
-    log_path = args.out / "provenance.jsonl"
-    done = {json.loads(line)["record_id"] for line in open(log_path, encoding="utf-8")} if log_path.exists() else set()
-    skipped = Counter()
-    with open(log_path, "a", encoding="utf-8") as log:
-        for row in rows:
-            if row["id"] in done:
-                continue
-            try:
-                content, provenance = prepare(row, meta["seed"], args.english_share, profile, meta.get("dataset_revision"))
-            except (LlmUnavailable, ValueError, KeyError, json.JSONDecodeError) as exc:
-                skipped[str(exc) or type(exc).__name__] += 1
-                continue
-            name = f"djinni-{row['id']}-{provenance['language']}.docx"
-            (args.out / name).write_bytes(content)
-            record = {"file": name, **provenance}
-            if args.upload:
-                record["document_id"] = upload(args.upload, args.token or "", name, content, provenance, source="B")
-            log.write(json.dumps(record, ensure_ascii=False) + "\n")
-            print(f"{name}: {provenance['primary_keyword']}")
-    if skipped:
-        print(f"skipped: {dict(skipped)}")
+    upload_fn = None
+    if args.upload:
+        if not (args.token or "").strip():
+            sys.exit("--upload needs --token: an admin access token from /connect/token (it is empty).")
+
+        def upload_fn(name, content, provenance):
+            return upload(args.upload, args.token.strip(), name, content, provenance, source="B")
+    try:
+        outcome = translate_all(args.out, rows, meta["seed"], args.english_share, profile,
+                                meta.get("dataset_revision"), limit=args.limit, upload_fn=upload_fn)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403):
+            sys.exit(f"The API refused the import ({exc.response.status_code}): the token is wrong or has expired. "
+                     "Get a new one and run the same command again; finished profiles are kept.")
+        raise
+    print(json.dumps(dict(outcome), ensure_ascii=False))
+    if outcome["remaining"]:
+        print(f"{outcome['remaining']} profiles left: run the same command again (with --upload to import) to continue.")
 
 
 if __name__ == "__main__":

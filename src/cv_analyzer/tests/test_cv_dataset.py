@@ -209,6 +209,29 @@ def test_public_resumes_sampling_and_faithful_translation(tmp_path):
     assert provenance["language"] == "en" and provenance["translator"] is None
 
 
+def test_public_resumes_spot_check_with_limit_is_imported_by_the_next_upload_run(tmp_path):
+    rows = [{"id": f"p{k}", "Primary Keyword": "QA" if k < 3 else "Design", "Position": "Engineer", "Highlights": "",
+             "Moreinfo": "Wrote test plans for the web shop. " * 20} for k in range(5)]
+    first = public_resumes.translate_all(tmp_path, rows, 1, 1.0, None, "rev", limit=2)
+    assert first["prepared"] == 2 and first["remaining"] == 3
+    assert sorted(p.name for p in tmp_path.glob("*.docx")) == ["djinni-p0-en.docx", "djinni-p3-en.docx"]  # one per role
+
+    imported = {}
+
+    def upload_fn(name, content, provenance):
+        assert "file" not in provenance and "document_id" not in provenance and content[:2] == b"PK"
+        imported[name] = provenance["record_id"]
+        return f"doc-{len(imported)}"
+    second = public_resumes.translate_all(tmp_path, rows, 1, 1.0, None, "rev", upload_fn=upload_fn)
+    assert second["imported_earlier"] == 2 and second["prepared"] == 3 and second["remaining"] == 0
+    assert sorted(imported.values()) == [f"p{k}" for k in range(5)]
+    # Every profile is imported once: a further run has nothing left to import or prepare.
+    third = public_resumes.translate_all(tmp_path, rows, 1, 1.0, None, "rev", upload_fn=upload_fn)
+    assert third["imported_earlier"] == 0 and third["prepared"] == 0 and len(imported) == 5
+    latest = public_resumes._read_log(tmp_path / "provenance.jsonl")
+    assert all(record["document_id"].startswith("doc-") for record in latest.values())
+
+
 def test_public_resumes_download_resumes_after_a_dropped_connection(tmp_path):
     content = bytes(range(256)) * 400
     ranges = []
