@@ -16,7 +16,7 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
   - B: public resumes. For this version, profiles from the Djinni Recruitment Dataset, English part (Drushchak & Romanyshyn, UNLP 2024; MIT licence; revision recorded in each document's provenance). They are anonymised profiles of IT candidates posted on djinni.co, a Ukrainian job platform, in 2020–2023. They were sampled by role (`public_resumes.py`, seed and quota in `sample.json`), with data and AI roles weighted up and up to half of each role mentioning AI. About 70% were translated into Vietnamese by an LLM, and the rest kept in English. B is the source of the validation and test sets. **[to fill: n per role and language, translator model]**;
   - C: job postings, for the dictionary and pretraining, never labelled; **[to fill]**;
   - D: synthetic CVs written by an LLM for target levels, for training only; **[to fill: n, model]**.
-- **Labels:** 7 groups × levels 0–3 (`cv-v1` framework, annotation guide `cv-guide-v1`). Every level 1–3 has at least one span with an indicator code. Level 0 means insufficient evidence in the CV, not low ability.
+- **Labels:** 7 groups × levels 0–3 (`cv-v1` framework, annotation guide `cv-guide-v3`). Every level 1–3 has at least one span with an indicator code. Level 0 means insufficient evidence in the CV, not low ability.
 - **Label distribution, level-0 rate, spans per label:** **[to fill from Table 3.2]**
 - **Splits:**
   - a person's CVs, and near-duplicates of each other, share a split;
