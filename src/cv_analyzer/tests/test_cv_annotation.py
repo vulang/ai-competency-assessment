@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import httpx
@@ -120,16 +121,56 @@ def test_prompts_carry_the_framework_and_guideline():
     assert messages("rubric-v1", "g", FRAMEWORK, CV) != messages("evidence-v1", "g", FRAMEWORK, CV)
 
 
+def test_v2_prompts_add_the_pilot_rules_and_v1_stays_as_annotated():
+    empty = {"version": "cv-v1", "groups": []}
+    system = {v: messages(v, "cv-guide-v1", empty, "CV")[0]["content"] for v in PROMPT_VERSIONS}
+    # The pilot was annotated with these exact v1 system prompts, and its rerun with v2; they must not change.
+    assert hashlib.sha256(system["rubric-v1"].encode()).hexdigest() == \
+        "6aeda7baf193b5cc79bbef80c522bea9e383b4d995b2596a74f955c4900c03de"
+    assert hashlib.sha256(system["evidence-v1"].encode()).hexdigest() == \
+        "3c844438c0155a2bbb8102627a6c921832ddddba316cce7b00a038f00a41ba66"
+    assert hashlib.sha256(system["rubric-v2"].encode()).hexdigest() == \
+        "d3ff9026b4b69a634096bd0a4ed2fe0835ecbf48d8b8abff44e81b634c43eeb2"
+    assert hashlib.sha256(system["evidence-v2"].encode()).hexdigest() == \
+        "b19ce1241e60b241e4efdd9e4883d6f6950a2620b1bc0ef1b6599dc39eb47d80"
+    for route in ("rubric", "evidence"):
+        v1, v2 = system[f"{route}-v1"], system[f"{route}-v2"]
+        assert "Boundary rules from the pilot" in v2 and "Boundary rules" not in v1
+        assert "OpenCV/cv2" in v2 and "DATA.1.1" in v2 and "APPLICATION.1.2" in v2
+        assert v2.endswith(v1.split("\n\n")[-1])  # same route instructions as v1
+
+
+def test_v3_prompts_settle_what_the_v2_rerun_left_open():
+    empty = {"version": "cv-v1", "groups": []}
+    for route in ("rubric", "evidence"):
+        v2 = messages(f"{route}-v2", "cv-guide-v3", empty, "CV")[0]["content"]
+        v3 = messages(f"{route}-v3", "cv-guide-v3", empty, "CV")[0]["content"]
+        assert "annotation guide cv-guide-v3" in v3
+        assert v3 != v2
+        assert v3.endswith(v2.split("\n\n")[-1])  # same route instructions as v2
+        for rule in ("list of duties or responsibilities",  # duty lines
+                     "may supply its context",  # task context outside the quote
+                     "none may cite an indicator above it",  # indicator levels
+                     "only for APPLICATION.1.2",  # the team exception
+                     "FOUNDATION 2 (FOUNDATION.2.1)", "APPLICATION 2 (APPLICATION.2.1)",  # levels of the pilot examples
+                     "A statistical test or a descriptive statistic is not a model",
+                     "only sends notifications",  # bots that are not chatbots
+                     "even when the CV does not name the database",
+                     "follow these rules"):  # precedence over the framework's rubric text
+            assert rule in v3, rule
+
+
 def test_profiles_from_environment():
     shared = {"CV_LLM_BASE_URL": "http://vllm:8000/v1/", "CV_LLM_MODEL": "gpt-oss-20b", "CV_LLM_API_KEY": "k"}
     profiles = load_profiles(shared)
-    assert (profiles["A"].prompt_version, profiles["B"].prompt_version) == ("rubric-v1", "evidence-v1")
+    assert (profiles["A"].prompt_version, profiles["B"].prompt_version) == ("rubric-v3", "evidence-v3")
     assert profiles["A"].base_url == "http://vllm:8000/v1" and profiles["A"].public()["endpoint_host"] == "vllm"
     assert "k" not in json.dumps(profiles["A"].public())
     assert load_profiles({}) == {}
     with pytest.raises(ValueError, match="independent"):
-        load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v1"})
-    assert load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v1", "CV_ANNOTATOR_B_MODEL": "other"})["B"].model == "other"
+        load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v3"})
+    assert load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v3", "CV_ANNOTATOR_B_MODEL": "other"})["B"].model == "other"
+    assert load_profiles({**shared, "CV_ANNOTATOR_A_PROMPT": "rubric-v1"})["A"].prompt_version == "rubric-v1"
 
 
 def test_api_annotate(monkeypatch):

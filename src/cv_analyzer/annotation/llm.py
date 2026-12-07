@@ -2,7 +2,7 @@
 
 Each annotator is a profile read from the environment, CV_ANNOTATOR_<A|B>_*: BASE_URL, MODEL, API_KEY,
 PROMPT, TEMPERATURE, SEED, JSON_MODE. Unset values fall back to CV_LLM_BASE_URL, CV_LLM_MODEL and
-CV_LLM_API_KEY, so one endpoint can serve both annotators. A uses prompt rubric-v1 and B evidence-v1
+CV_LLM_API_KEY, so one endpoint can serve both annotators. A uses prompt rubric-v3 and B evidence-v3
 by default; two profiles with the same model and prompt are refused, because they would not be
 independent annotators. Any OpenAI-compatible endpoint works: OpenAI, or self-hosted vLLM.
 """
@@ -15,7 +15,7 @@ import httpx
 from .prompts import PROMPT_VERSIONS
 
 ANNOTATORS = ("A", "B")
-_DEFAULT_PROMPTS = {"A": "rubric-v1", "B": "evidence-v1"}
+_DEFAULT_PROMPTS = {"A": "rubric-v3", "B": "evidence-v3"}
 
 
 class LlmUnavailable(Exception):

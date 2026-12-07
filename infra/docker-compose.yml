@@ -28,7 +28,7 @@ services:
     image: ai-cas-cv-analyzer:dev
     build: ../src/cv_analyzer
     # Phase 4 LLM annotators: any OpenAI-compatible endpoint. A and B must differ in model or prompt;
-    # by default they share CV_LLM_* and use prompts rubric-v1 and evidence-v1. Without a model the
+    # by default they share CV_LLM_* and use prompts rubric-v3 and evidence-v3. Without a model the
     # annotation endpoint answers annotator_not_configured. Only de-identified text is sent.
     environment:
       CV_LLM_BASE_URL: ${CV_LLM_BASE_URL:-https://api.openai.com/v1}
