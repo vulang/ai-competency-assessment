@@ -32,6 +32,11 @@ public class ApplicationDbContext : IdentityDbContext
     // CV branch analysis data; identifying data is in VaultDbContext.
     public DbSet<CvDocument> CvDocuments { get; set; }
     public DbSet<CvConsentForm> CvConsentForms { get; set; }
+    public DbSet<CvAnnotationTask> CvAnnotationTasks { get; set; }
+    public DbSet<CvAnnotation> CvAnnotations { get; set; }
+    public DbSet<CvAdjudication> CvAdjudications { get; set; }
+    public DbSet<CvReviewRequest> CvReviewRequests { get; set; }
+    public DbSet<CvPiiVerification> CvPiiVerifications { get; set; }
     public DbSet<AdaptiveTestSession> AdaptiveTestSessions { get; set; }
     public DbSet<AdaptiveResponse> AdaptiveResponses { get; set; }
 
@@ -132,6 +137,37 @@ public class ApplicationDbContext : IdentityDbContext
             t.HasCheckConstraint("ck_cv_consent_forms_retention", "retention_months BETWEEN 1 AND 120");
         });
         builder.Entity<CvConsentForm>().HasData(CvConsentCatalog.Draft);
+
+        // Annotation rows belong to their document: deleting a CV (or withdrawing) removes them too.
+        const string groupCodes = "'FOUNDATION','DATA','CRITICAL_THINKING','APPLICATION','ETHICS','TOOLS','FUTURE_OF_WORK'";
+        builder.Entity<CvAnnotationTask>().HasIndex(t => new { t.DocumentId, t.Annotator }).IsUnique();
+        builder.Entity<CvAnnotationTask>().HasIndex(t => new { t.Status, t.RequestedAt });
+        builder.Entity<CvAnnotationTask>().Property(t => t.Status).IsConcurrencyToken();
+        builder.Entity<CvAnnotationTask>().HasOne<CvDocument>().WithMany().HasForeignKey(t => t.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CvAnnotationTask>().ToTable("cv_annotation_tasks", t =>
+        {
+            t.HasCheckConstraint("ck_cv_annotation_tasks_status", "status IN ('Pending','Processing','Done','Failed')");
+            t.HasCheckConstraint("ck_cv_annotation_tasks_annotator", "annotator IN ('A','B')");
+        });
+        builder.Entity<CvAnnotation>().HasIndex(a => new { a.DocumentId, a.AnnotatorId, a.CreatedAt });
+        builder.Entity<CvAnnotation>().HasOne<CvDocument>().WithMany().HasForeignKey(a => a.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CvAnnotation>().ToTable("cv_annotations", t =>
+            t.HasCheckConstraint("ck_cv_annotations_kind", "annotator_kind IN ('llm','human')"));
+        builder.Entity<CvAdjudication>().HasIndex(a => new { a.DocumentId, a.GroupCode, a.FrameworkVersion, a.PreprocessingVersion }).IsUnique();
+        builder.Entity<CvAdjudication>().HasOne<CvDocument>().WithMany().HasForeignKey(a => a.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CvAdjudication>().ToTable("cv_adjudications", t =>
+        {
+            t.HasCheckConstraint("ck_cv_adjudications_level", "level BETWEEN 0 AND 3");
+            t.HasCheckConstraint("ck_cv_adjudications_group", $"group_code IN ({groupCodes})");
+            t.HasCheckConstraint("ck_cv_adjudications_reason", "reason IN ('disagreement','test_review','correction')");
+            // Thesis §2.3: a level 1-3 needs evidence. The API also checks offsets and indicators.
+            t.HasCheckConstraint("ck_cv_adjudications_spans", "(level = 0) = (spans = '[]')");
+        });
+        builder.Entity<CvReviewRequest>().HasOne<CvDocument>().WithOne().HasForeignKey<CvReviewRequest>(r => r.DocumentId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CvPiiVerification>().HasIndex(v => v.PreprocessingVersion);
+        builder.Entity<CvPiiVerification>().ToTable("cv_pii_verifications", t =>
+            t.HasCheckConstraint("ck_cv_pii_verifications_documents", "documents > 0"));
 
         builder.Entity<ExamQuestion>()
             .HasOne(eq => eq.Exam)

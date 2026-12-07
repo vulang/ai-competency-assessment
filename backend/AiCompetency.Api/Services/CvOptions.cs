@@ -18,6 +18,25 @@ public sealed class CvOptions
     public int OrphanGraceMinutes { get; set; } = 60;
     public bool WorkersEnabled { get; set; } = true;
     public CvStorageOptions Storage { get; set; } = new();
+    public CvAnnotationOptions Annotation { get; set; } = new();
+}
+
+public sealed class CvAnnotationOptions
+{
+    /// <summary>LLM calls run in parallel up to this many; each takes tens of seconds.</summary>
+    public int Concurrency { get; set; } = 2;
+    public int MaxAttempts { get; set; } = 3;
+    public int RetryDelaySeconds { get; set; } = 60;
+    public int StaleProcessingMinutes { get; set; } = 15;
+    /// <summary>
+    /// Source-A CVs go to an LLM only after PII recall on real CVs passed for their preprocessing
+    /// version (the Phase 3 criterion deferred to Phase 4).
+    /// </summary>
+    public bool RequirePiiVerification { get; set; } = true;
+    public int MinVerifiedDocuments { get; set; } = 30;
+    public double MinRecall { get; set; } = 0.98;
+    /// <summary>Retention of the original file of an imported (source B, C, D) document.</summary>
+    public int ImportRetentionMonths { get; set; } = 24;
 }
 
 public sealed class CvStorageOptions
@@ -53,4 +72,5 @@ public sealed record CvActor(string? Id, string Role)
     public static CvActor Subject { get; } = new(null, "subject");
     public static CvActor System { get; } = new(null, "system");
     public static CvActor Admin(string id) => new(id, "admin");
+    public static CvActor Annotator(string id) => new(id, "annotator");
 }

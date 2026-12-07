@@ -12,6 +12,10 @@ public sealed record CvAnalyzerDocument(string PreprocessingVersion, string Text
 public sealed record CvAnalyzerVault(List<CvAnalyzerEntity> Entities);
 public sealed record CvAnalyzerResult(CvAnalyzerDocument Document, CvAnalyzerVault Vault);
 
+public sealed record CvAnalyzerAnnotation(string Annotator, string Model, string PromptVersion, double Temperature, int? Seed,
+    string? EndpointHost, string GuidelineVersion, string FrameworkVersion, List<CvGroupLabel> Labels, int Attempts,
+    JsonElement Usage, string? ReplySha256);
+
 /// <summary>The analyzer refused the file (unsupported, unreadable or too large); retrying will not help.</summary>
 public sealed class CvAnalyzerRejectedException(string code) : Exception(code)
 {
@@ -49,5 +53,33 @@ public class CvAnalyzerClient(HttpClient http)
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<CvAnalyzerResult>(Json, token)
             ?? throw new InvalidOperationException("The analyzer returned an empty response.");
+    }
+
+    /// <summary>
+    /// Runs one LLM annotator on de-identified text. Refusals that a retry cannot fix (identifiers in the
+    /// text, annotator not configured) throw <see cref="CvAnalyzerRejectedException"/>; LLM outages throw
+    /// <see cref="HttpRequestException"/> carrying the analyzer's error code.
+    /// </summary>
+    public virtual async Task<CvAnalyzerAnnotation> AnnotateAsync(object request, CancellationToken token)
+    {
+        using var response = await http.PostAsJsonAsync("annotate", request, Json, token);
+        if (response.IsSuccessStatusCode)
+            return await response.Content.ReadFromJsonAsync<CvAnalyzerAnnotation>(Json, token)
+                ?? throw new InvalidOperationException("The analyzer returned an empty response.");
+        var code = await ErrorCodeAsync(response, token);
+        if (response.StatusCode is HttpStatusCode.UnprocessableEntity or HttpStatusCode.ServiceUnavailable && code != null)
+            throw new CvAnalyzerRejectedException(code);
+        throw new HttpRequestException(code ?? "analyzer_error", null, response.StatusCode);
+    }
+
+    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(Json, token);
+            if (body.TryGetProperty("error", out var error) && error.GetString() is { Length: > 0 and <= 64 } text) return text;
+        }
+        catch (JsonException) { }
+        return null;
     }
 }

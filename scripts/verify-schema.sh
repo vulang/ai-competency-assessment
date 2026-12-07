@@ -21,6 +21,7 @@ dotnet ef migrations script --context ApplicationDbContext PublishCvFrameworkV1 
 dotnet ef migrations script --context ApplicationDbContext RecordExpertReviewOfCvV1 AddParallelTestBranch --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/testbranch.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 dotnet ef migrations script --context ApplicationDbContext AddParallelTestBranch PublishTestLevelMappingV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/levels.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 dotnet ef migrations script --context ApplicationDbContext PublishTestLevelMappingV1 AddCvIntake --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/cvintake.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext AddCvIntake AddCvAnnotation --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/annotation.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 dotnet ef migrations script --context VaultDbContext --idempotent --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/vault.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 
 docker run --rm --detach --network none --tmpfs /var/lib/postgresql/data:rw,size=512m --name "$container_name" -e POSTGRES_PASSWORD=schema-validation postgres:16 > /dev/null
@@ -301,6 +302,45 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
+run_sql legacy <<'SQL'
+INSERT INTO cv_documents (id, pseudo_id, source, is_synthetic, status, format, quality_flags, auto_inference_allowed, attempts, created_at)
+VALUES ('00000000-0000-0000-0000-0000000000a1', gen_random_uuid(), 'A', false, 'Pending', 'pdf', '[]', false, 0, now());
+SQL
+run_sql legacy < "$validation_dir/annotation.sql"
+run_sql legacy <<'SQL'
+DO $$
+DECLARE doc uuid := '00000000-0000-0000-0000-0000000000a1';
+BEGIN
+  IF (SELECT provenance FROM cv_documents WHERE id = doc) IS NOT NULL THEN
+    RAISE EXCEPTION 'Phase 4 migration did not upgrade an existing CV row cleanly';
+  END IF;
+  BEGIN
+    INSERT INTO cv_adjudications (document_id, group_code, level, spans, reason, adjudicator_id, guideline_version, framework_version, preprocessing_version, updated_at)
+    VALUES (doc, 'DATA', 2, '[]', 'disagreement', 'u', 'g', 'cv-v1', 'pp', now());
+    RAISE EXCEPTION 'A level 2 adjudication without evidence was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO cv_adjudications (document_id, group_code, level, spans, reason, adjudicator_id, guideline_version, framework_version, preprocessing_version, updated_at)
+    VALUES (doc, 'LEADERSHIP', 0, '[]', 'disagreement', 'u', 'g', 'cv-v1', 'pp', now());
+    RAISE EXCEPTION 'An adjudication for an unknown group was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO cv_annotation_tasks (document_id, annotator, status, attempts, requested_at) VALUES (doc, 'C', 'Pending', 0, now());
+    RAISE EXCEPTION 'A third LLM annotator was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  INSERT INTO cv_annotation_tasks (document_id, annotator, status, attempts, requested_at) VALUES (doc, 'A', 'Pending', 0, now());
+  INSERT INTO cv_annotations (id, document_id, annotator_id, annotator_kind, model, prompt_version, temperature, guideline_version, framework_version, preprocessing_version, labels, created_at)
+  VALUES (gen_random_uuid(), doc, 'llm:A', 'llm', 'm', 'rubric-v1', 0, 'g', 'cv-v1', 'pp', '[]', now());
+  INSERT INTO cv_adjudications (document_id, group_code, level, spans, reason, adjudicator_id, guideline_version, framework_version, preprocessing_version, updated_at)
+  VALUES (doc, 'DATA', 1, '[{"start":0,"end":4,"section":"SKILLS","indicator":"DATA.1.1"}]', 'disagreement', 'u', 'g', 'cv-v1', 'pp', now());
+  INSERT INTO cv_review_requests (document_id, reason, requested_at) VALUES (doc, 'test_split', now());
+  DELETE FROM cv_documents WHERE id = doc;
+  IF (SELECT count(*) FROM cv_annotation_tasks) + (SELECT count(*) FROM cv_annotations)
+      + (SELECT count(*) FROM cv_adjudications) + (SELECT count(*) FROM cv_review_requests) <> 0 THEN
+    RAISE EXCEPTION 'Deleting a CV left annotation data behind';
+  END IF;
+END $$;
+SQL
 for script in baseline catalog taxonomy rubric release review; do
   run_sql duplicate_exam_questions < "$validation_dir/$script.sql"
 done
@@ -399,4 +439,4 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-echo 'PostgreSQL schema checks passed: fresh install, repeat apply, constraints, legacy backfill, test-branch migration, level rule release and backfill, CV intake and PII vault (constraints, append-only audit, upgrade from Phase 2), existing release and reconciliation guards.'
+echo 'PostgreSQL schema checks passed: fresh install, repeat apply, constraints, legacy backfill, test-branch migration, level rule release and backfill, CV intake and PII vault (constraints, append-only audit, upgrade from Phase 2), CV annotation (constraints, cascade deletion, upgrade from Phase 3), existing release and reconciliation guards.'

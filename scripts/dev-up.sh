@@ -5,4 +5,4 @@ if [[ ! -f "$repo_root/infra/.env" ]]; then
   cp "$repo_root/infra/.env.example" "$repo_root/infra/.env"
 fi
 docker compose --project-directory "$repo_root/infra" -f "$repo_root/infra/docker-compose.yml" up --build -d --wait --wait-timeout 180
-echo 'UI: http://localhost:4200  API: http://localhost:5000  ML: http://localhost:8001'
+echo 'UI: http://localhost:4200  API: http://localhost:5080  ML: http://localhost:8001'

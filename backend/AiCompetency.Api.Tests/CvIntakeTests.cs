@@ -200,7 +200,7 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
         Assert.Equal(0, (await dave.GetFromJsonAsync<JsonElement>("/api/cv")).GetArrayLength());
     }
 
-    private static async Task Consent(HttpClient client)
+    internal static async Task Consent(HttpClient client)
     {
         var response = await client.PostAsJsonAsync("/api/cv/consent", new
         {
@@ -209,7 +209,7 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    private static async Task<HttpResponseMessage> Upload(HttpClient client, byte[] data, string fileName = FileName)
+    internal static async Task<HttpResponseMessage> Upload(HttpClient client, byte[] data, string fileName = FileName)
     {
         using var content = new MultipartFormDataContent();
         var file = new ByteArrayContent(data);
@@ -218,13 +218,13 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
         return await client.PostAsync("/api/cv", content);
     }
 
-    private static async Task<string> IdOf(HttpResponseMessage response)
+    internal static async Task<string> IdOf(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
     }
 
-    private static async Task<string> WaitForProcessing(HttpClient client, string id)
+    internal static async Task<string> WaitForProcessing(HttpClient client, string id)
     {
         for (var attempt = 0; attempt < 120; attempt++)
         {
@@ -235,16 +235,16 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
         throw new TimeoutException($"CV {id} was not processed.");
     }
 
-    private static async Task<string?> Error(HttpResponseMessage response) =>
+    internal static async Task<string?> Error(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString();
 
-    private static byte[] Pdf(string marker, int size = 0)
+    internal static byte[] Pdf(string marker, int size = 0)
     {
         var text = $"%PDF-1.4\n% {marker}\n";
         return Encoding.UTF8.GetBytes(text.PadRight(Math.Max(size, text.Length), ' '));
     }
 
-    private static byte[] Docx()
+    internal static byte[] Docx()
     {
         using var buffer = new MemoryStream();
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
@@ -258,14 +258,14 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
         return buffer.ToArray();
     }
 
-    private static async Task<long> ScalarAsync(NpgsqlConnection db, string sql)
+    internal static async Task<long> ScalarAsync(NpgsqlConnection db, string sql)
     {
         await using var command = new NpgsqlCommand(sql, db);
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
     /// <summary>Rows in any table of the schema whose text contains the value (case-insensitive).</summary>
-    private static async Task<long> CountInSchemaAsync(NpgsqlConnection db, string schema, string value)
+    internal static async Task<long> CountInSchemaAsync(NpgsqlConnection db, string schema, string value)
     {
         var tables = new List<string>();
         await using (var list = new NpgsqlCommand(
@@ -365,9 +365,10 @@ public sealed class CvIntakeFixture : IAsyncLifetime
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5000/",
+                ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5080/",
                 ["Cv:PollSeconds"] = "1", ["Cv:RetryDelaySeconds"] = "1", ["Cv:MaxUploadBytes"] = "65536",
-                ["Cv:RetentionSweepMinutes"] = "600", ["Cv:OrphanGraceMinutes"] = "60"
+                ["Cv:RetentionSweepMinutes"] = "600", ["Cv:OrphanGraceMinutes"] = "60",
+                ["Cv:Annotation:RetryDelaySeconds"] = "1", ["Cv:Annotation:MaxAttempts"] = "2"
             }));
             builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)));
             builder.ConfigureServices(services =>
@@ -413,6 +414,8 @@ internal sealed class FakeAnalyzerHandler : HttpMessageHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (request.RequestUri?.AbsolutePath.EndsWith("/annotate") == true)
+            return FakeAnnotator.Respond(await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken));
         if (request.RequestUri?.AbsolutePath.EndsWith("/preprocess") != true)
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         var body = await request.Content!.ReadAsStringAsync(cancellationToken);
@@ -420,6 +423,7 @@ internal sealed class FakeAnalyzerHandler : HttpMessageHandler
             return Json(HttpStatusCode.UnprocessableEntity, new { error = "pdf_unreadable" });
         var text = "[NAME]\nEmail: [EMAIL]\n\nKINH NGHIỆM\nXây dựng mô hình phân loại văn bản bằng PhoBERT, đạt F1 0.91.";
         if (body.Contains("RESIDUE")) text += "\nLiên hệ kimthoa.nguyen@example.org";
+        if (body.Contains("LLMDOWN")) text += "\nLLMDOWN";
         var blocked = body.Contains("BLOCKED");
         var experience = text.IndexOf("KINH", StringComparison.Ordinal);
         var result = new

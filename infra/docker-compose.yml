@@ -27,6 +27,22 @@ services:
   cv-analyzer:
     image: ai-cas-cv-analyzer:dev
     build: ../src/cv_analyzer
+    # Phase 4 LLM annotators: any OpenAI-compatible endpoint. A and B must differ in model or prompt;
+    # by default they share CV_LLM_* and use prompts rubric-v3 and evidence-v3. Without a model the
+    # annotation endpoint answers annotator_not_configured. Only de-identified text is sent.
+    environment:
+      CV_LLM_BASE_URL: ${CV_LLM_BASE_URL:-https://api.openai.com/v1}
+      CV_LLM_API_KEY: ${CV_LLM_API_KEY:-}
+      CV_LLM_MODEL: ${CV_LLM_MODEL:-}
+      CV_ANNOTATOR_A_MODEL: ${CV_ANNOTATOR_A_MODEL:-}
+      CV_ANNOTATOR_B_MODEL: ${CV_ANNOTATOR_B_MODEL:-}
+      # Seed per annotator, 7 when unset; set it empty for endpoints that reject `seed` (Google's Gemini API).
+      CV_ANNOTATOR_A_SEED: ${CV_ANNOTATOR_A_SEED-7}
+      CV_ANNOTATOR_B_SEED: ${CV_ANNOTATOR_B_SEED-7}
+      CV_ANNOTATOR_B_BASE_URL: ${CV_ANNOTATOR_B_BASE_URL:-}
+      CV_ANNOTATOR_B_API_KEY: ${CV_ANNOTATOR_B_API_KEY:-}
+      # Seconds per LLM call (default 120); keep it below the API's Cv__AnalyzerTimeoutSeconds (180).
+      CV_ANNOTATOR_B_TIMEOUT_SECONDS: ${CV_ANNOTATOR_B_TIMEOUT_SECONDS:-}
     ports:
       - "127.0.0.1:${CV_ANALYZER_PORT:-8002}:8002"
 
@@ -40,7 +56,7 @@ services:
       ConnectionStrings__Postgres: "Host=postgres;Database=${POSTGRES_DB:-ai_competency};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}"
       MlService__BaseUrl: http://ml-service:8001
       QuestionGeneratorUrl: http://question-generator:8000
-      Authentication__Issuer: ${AUTHENTICATION_ISSUER:-http://localhost:5000/}
+      Authentication__Issuer: ${AUTHENTICATION_ISSUER:-http://localhost:5080/}
       Cv__AnalyzerUrl: http://cv-analyzer:8002
       # Original CVs (PII) go to the private cv-raw bucket. Development uses the root account;
       # a deployment should give the API its own MinIO user limited to that bucket.
@@ -48,7 +64,7 @@ services:
       Cv__Storage__AccessKey: ${MINIO_ROOT_USER:-minio}
       Cv__Storage__SecretKey: ${MINIO_ROOT_PASSWORD:-minio123}
     ports:
-      - "127.0.0.1:${API_PORT:-5000}:8080"
+      - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:
       postgres:
         condition: service_healthy

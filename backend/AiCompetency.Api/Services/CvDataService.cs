@@ -58,9 +58,31 @@ public sealed class CvDataService(ApplicationDbContext app, VaultDbContext vault
     public static string Sha256(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     public static string Sha256(string text) => Sha256(Encoding.UTF8.GetBytes(text));
 
+    /// <summary>A participant's upload (source A).</summary>
+    public Task<CvDocument> UploadAsync(CvSubject subject, string fileName, byte[] data, string format,
+        CvConsentForm form, CancellationToken token) => StoreAsync(subject, fileName, data, format, form.RetentionMonths, "A",
+        null, CvActor.Subject, "upload", $"{format}; consent {form.Version}", token);
+
+    /// <summary>Account IDs of subjects created for imports; they belong to no participant.</summary>
+    public const string ImportSubjectPrefix = "import:";
+
+    /// <summary>
+    /// Imports a public resume (B), job posting (C) or synthetic CV (D) through the same preprocessing.
+    /// Each import gets its own pseudonym; near-duplicate checks in the dataset build catch repeats.
+    /// </summary>
+    public async Task<CvDocument> ImportAsync(string fileName, byte[] data, string format, string source, string? provenance,
+        CvActor actor, CancellationToken token)
+    {
+        var subject = new CvSubject { PseudoId = Guid.NewGuid(), UserId = $"{ImportSubjectPrefix}{Guid.NewGuid():N}" };
+        vault.CvSubjects.Add(subject);
+        await vault.SaveChangesAsync(token);
+        return await StoreAsync(subject, fileName, data, format, options.Value.Annotation.ImportRetentionMonths, source, provenance,
+            actor, "import", $"{format}; source {source}", token);
+    }
+
     /// <summary>Stores the original in the raw bucket, its record in the vault, and a pending analysis record.</summary>
-    public async Task<CvDocument> UploadAsync(CvSubject subject, string fileName, byte[] data, string format,
-        CvConsentForm form, CancellationToken token)
+    private async Task<CvDocument> StoreAsync(CvSubject subject, string fileName, byte[] data, string format, int retentionMonths,
+        string source, string? provenance, CvActor actor, string action, string detail, CancellationToken token)
     {
         var id = Guid.NewGuid();
         var key = $"{subject.PseudoId:N}/{id:N}";
@@ -72,11 +94,15 @@ public sealed class CvDataService(ApplicationDbContext app, VaultDbContext vault
             {
                 DocumentId = id, PseudoId = subject.PseudoId, ObjectKey = key, OriginalFileName = fileName,
                 ContentType = CvFileTypes.ContentType(format), SizeBytes = data.LongLength, Sha256 = Sha256(data),
-                UploadedAt = now, PurgeAfter = now.AddMonths(form.RetentionMonths)
+                UploadedAt = now, PurgeAfter = now.AddMonths(retentionMonths)
             });
-            Audit(CvActor.Subject, "upload", CvPurpose.DataCollection, subject.PseudoId, id, $"{format}; consent {form.Version}");
+            Audit(actor, action, CvPurpose.DataCollection, subject.PseudoId, id, detail);
             await vault.SaveChangesAsync(token);
-            var document = new CvDocument { Id = id, PseudoId = subject.PseudoId, Source = "A", Format = format, CreatedAt = now };
+            var document = new CvDocument
+            {
+                Id = id, PseudoId = subject.PseudoId, Source = source, IsSynthetic = source == "D", Format = format,
+                Provenance = provenance, CreatedAt = now
+            };
             app.CvDocuments.Add(document);
             await app.SaveChangesAsync(token);
             return document;

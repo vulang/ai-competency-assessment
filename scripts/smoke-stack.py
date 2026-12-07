@@ -138,6 +138,31 @@ def check_cv_intake(api, admin):
         assert 'Power BI' in text or 'PyTorch' in text
     status, documents = request(api, '/api/admin/cv/documents?purpose=quality_review', token=admin)
     assert status == 200 and len(documents) == 2 and all('fileName' not in d for d in documents)
+    return ids
+
+
+def check_cv_annotation(api, admin, ids):
+    """Phase 4: the PII-verification gate, annotation runs through cv-analyzer, and the dataset export."""
+    status, run = request(api, '/api/admin/annotation/runs', {'sources': ['A']}, admin)
+    assert status == 202 and run['queued'] == 0 and run['awaitingPiiVerification'] == 2, run
+    results = {t: {'total': 30, 'removed': 30, 'recall': 1.0} for t in ('EMAIL', 'PHONE', 'NAME')}
+    status, verified = request(api, '/api/admin/annotation/pii-verifications', {
+        'preprocessingVersion': 'pp-v1', 'documents': 30, 'byType': results, 'notes': 'smoke'}, admin)
+    assert status == 200 and verified['passed'], verified
+    status, run = request(api, '/api/admin/annotation/runs', {'sources': ['A']}, admin)
+    assert status == 202 and run['queued'] == 2, run
+    for _ in range(120):
+        status, rows = request(api, '/api/admin/annotation/documents?purpose=annotation&source=A', token=admin)
+        tasks = [t for r in rows for t in r['tasks']]
+        if len(tasks) == 4 and all(t['status'] in ('Done', 'Failed') for t in tasks):
+            break
+        time.sleep(1)
+    # Compose acceptance runs without an LLM endpoint: the analyzer must answer, and refuse cleanly.
+    assert len(tasks) == 4 and all(t['status'] == 'Done' or t['errorCode'] == 'annotator_not_configured' for t in tasks), tasks
+    status, exported = request(api, '/api/admin/annotation/export?purpose=research_analysis&sources=A', token=admin)
+    lines = [json.loads(line) for line in exported.splitlines() if line.strip()]
+    assert status == 200 and sorted(r['id'] for r in lines) == sorted(ids)
+    assert all(value.lower() not in exported.lower() for value in CV_PII)
 
 
 def login(base, email):
@@ -223,13 +248,13 @@ def main():
     assert analysis['analysis']['reliability']['alpha'] is not None
     status, summary = request(args.api, f"/api/reports/summary?examId={form['id']}", token=admin)
     assert status == 200 and summary['attempts'] == 2 and summary['passRate'] == 50
-    check_cv_intake(args.api, admin)
+    check_cv_annotation(args.api, admin, check_cv_intake(args.api, admin))
     if args.pii_out:
         with open(args.pii_out, 'w', encoding='utf-8') as handle:
             handle.write('\n'.join(CV_PII) + '\n')
     print('Compose acceptance passed: service health, UI/proxy, real token authorization, reviewed questions, '
           'standard form publication, two isolated candidates, seven-group scores and levels, CTT via the ML service, '
-          'reports, consent-gated CV upload de-identified by cv-analyzer.')
+          'reports, consent-gated CV upload de-identified by cv-analyzer, PII-gated annotation runs and dataset export.')
 
 
 if __name__ == '__main__':

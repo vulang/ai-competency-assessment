@@ -1,0 +1,240 @@
+<div class="mb-4">
+    <h2 class="mb-1">CV annotation</h2>
+    <p class="text-muted mb-0">
+        Two LLM annotators label each de-identified CV for the seven groups (0–3) with evidence spans. A person decides
+        the groups they disagree on and confirms every group of test-set CVs (thesis §2.3, §2.4.2). Every read is logged
+        with its purpose.
+    </p>
+</div>
+
+<div class="alert alert-danger" *ngIf="error()">{{ error() }}</div>
+<div class="alert alert-success" *ngIf="message()">{{ message() }}</div>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button class="nav-link" [class.active]="tab() === 'overview'" (click)="show('overview')">Overview</button></li>
+    <li class="nav-item"><button class="nav-link" [class.active]="tab() === 'queue'" (click)="show('queue')">Adjudication queue</button></li>
+</ul>
+
+<ng-container *ngIf="tab() === 'overview'">
+    <div class="row g-3 mb-3" *ngIf="summary() as s">
+        <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
+            <div class="text-muted small">CVs to label ({{ s.framework }}, {{ s.guidelineVersion }})</div>
+            <div class="fs-4">{{ s.documents }}</div>
+            <div class="small" *ngFor="let e of entries(s.byState)">{{ stateText[e[0]] ?? e[0] }}: {{ e[1] }}</div>
+        </div></div>
+        <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
+            <div class="text-muted small">Annotator tasks</div>
+            <div class="small" *ngFor="let e of entries(s.tasks)">{{ e[0] }}: {{ e[1] }}</div>
+            <div class="small text-danger" *ngFor="let e of entries(s.taskErrors)">{{ e[0] }}: {{ e[1] }}</div>
+            <div class="small text-muted" *ngIf="!entries(s.tasks).length">None yet</div>
+        </div></div>
+        <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
+            <div class="text-muted small">Group outcomes (both annotators done)</div>
+            <div class="small" *ngFor="let e of entries(s.resolutions)">{{ reasonText[e[0]] ?? e[0] }}: {{ e[1] }}</div>
+            <div class="small text-muted" *ngIf="!s.groups">No annotated CVs yet</div>
+        </div></div>
+        <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
+            <div class="text-muted small">Annotators</div>
+            <div class="small" *ngFor="let m of s.models">{{ m.annotatorId }}: {{ m.model }} / {{ m.promptVersion }} ({{ m.documents }})</div>
+            <div class="small text-muted" *ngIf="!s.models.length">No annotations yet</div>
+            <div class="small text-warning" *ngIf="s.needsReviewQuality">{{ s.needsReviewQuality }} CVs flagged by preprocessing are not sent to the LLMs</div>
+        </div></div>
+    </div>
+
+    <div class="card-common bg-white mb-3" *ngIf="summary() as s">
+        <h5>1. PII recall on real CVs</h5>
+        <p class="small text-muted">
+            Real CVs (source A) go to an LLM only after PII recall was measured on at least {{ s.piiVerification.minVerifiedDocuments }}
+            hand-labelled real CVs of the same preprocessing version, with recall ≥ {{ s.piiVerification.minRecall }} for e-mail,
+            phone and name. Run <code>python -m cv_analyzer.research.evaluate data/cv-private/&lt;corpus&gt;</code> and paste the
+            JSON it prints; only the counts are sent, never the leak list.
+        </p>
+        <div class="alert alert-warning py-2 small" *ngIf="s.awaitingPiiVerification">
+            {{ s.awaitingPiiVerification }} real CVs are waiting for a passing verification.
+        </div>
+        <div class="small mb-2" *ngIf="!s.piiVerification.required">Verification is switched off in this deployment.</div>
+        <table class="table table-sm small" *ngIf="verifications().length">
+            <thead><tr><th>Version</th><th>CVs</th><th>Recall</th><th>Result</th><th>Recorded</th></tr></thead>
+            <tbody><tr *ngFor="let v of verifications()">
+                <td>{{ v.preprocessingVersion }}</td><td>{{ v.documents }}</td>
+                <td><span class="me-2" *ngFor="let t of v.byType | keyvalue">{{ t.key }} {{ t.value.recall | number:'1.2-4' }}</span></td>
+                <td><span class="badge" [class.bg-success]="v.passed" [class.bg-danger]="!v.passed">{{ v.passed ? 'passed' : 'not passed' }}</span></td>
+                <td>{{ v.recordedAt | date:'short' }}</td>
+            </tr></tbody>
+        </table>
+        <div class="row g-2">
+            <div class="col-md-3">
+                <label class="form-label small" for="ppVersion">Preprocessing version</label>
+                <input id="ppVersion" class="form-control form-control-sm" [value]="piiVersion()" (input)="piiVersion.set($any($event.target).value)">
+            </div>
+            <div class="col-md-9">
+                <label class="form-label small" for="piiNotes">Notes (corpus, labeller)</label>
+                <input id="piiNotes" class="form-control form-control-sm" [value]="piiNotes()" (input)="piiNotes.set($any($event.target).value)">
+            </div>
+            <div class="col-12">
+                <textarea class="form-control form-control-sm font-monospace" rows="4" placeholder="evaluate.py JSON output"
+                    [value]="piiReport()" (input)="piiReport.set($any($event.target).value)"></textarea>
+            </div>
+            <div class="col-12"><button class="btn btn-sm btn-outline-primary" [disabled]="!piiReport()" (click)="recordVerification()">Record verification</button></div>
+        </div>
+    </div>
+
+    <div class="card-common bg-white mb-3">
+        <h5>2. Run the LLM annotators</h5>
+        <p class="small text-muted">Queues annotators A and B for Ready CVs. Only de-identified text is sent, and the endpoint is recorded in the audit log.</p>
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <div class="form-check" *ngFor="let source of ['A', 'B', 'D']">
+                <input class="form-check-input" type="checkbox" [id]="'src' + source" [checked]="runSources().includes(source)"
+                    (change)="toggleSource(source, $any($event.target).checked)">
+                <label class="form-check-label" [for]="'src' + source">
+                    {{ source === 'A' ? 'A – real CVs' : source === 'B' ? 'B – public resumes' : 'D – synthetic CVs' }}
+                </label>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="rerun" [checked]="rerun()" (change)="rerun.set($any($event.target).checked)">
+                <label class="form-check-label" for="rerun">Annotate again even if done</label>
+            </div>
+            <button class="btn btn-primary btn-sm" [disabled]="!runSources().length" (click)="run()">Run annotators</button>
+            <button class="btn btn-link btn-sm" (click)="refresh()">Refresh</button>
+        </div>
+    </div>
+
+    <div class="card-common bg-white mb-3">
+        <h5>3. Test-set review and export</h5>
+        <p class="small text-muted">
+            Build the splits with <code>python -m cv_analyzer.research.splits build</code>, then paste its <code>review-request.json</code>
+            here: those CVs need a person to confirm all seven groups before the test set can be locked.
+        </p>
+        <textarea class="form-control form-control-sm font-monospace mb-2" rows="3" placeholder='{"documentIds": [...]}'
+            [value]="reviewIds()" (input)="reviewIds.set($any($event.target).value)"></textarea>
+        <button class="btn btn-sm btn-outline-primary me-2" [disabled]="!reviewIds()" (click)="requestReview()">Request review</button>
+        <button class="btn btn-sm btn-outline-secondary" (click)="exportDataset()">Export dataset (JSON lines)</button>
+        <div class="small text-muted mt-2">The export contains CV text: store it in <code>data/cv-private/</code> only.</div>
+    </div>
+</ng-container>
+
+<ng-container *ngIf="tab() === 'queue'">
+    <div class="card-common bg-white mb-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label" for="purpose">Purpose of access</label>
+                <select id="purpose" class="form-select" [value]="purpose()" (change)="purpose.set($any($event.target).value)">
+                    <option *ngFor="let p of purposes" [value]="p.code">{{ p.label }}</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="state">State</label>
+                <select id="state" class="form-select" [value]="stateFilter()" (change)="stateFilter.set($any($event.target).value)">
+                    <option value="">All</option>
+                    <option *ngFor="let s of states" [value]="s">{{ stateText[s] }}</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="source">Source</label>
+                <select id="source" class="form-select" [value]="sourceFilter()" (change)="sourceFilter.set($any($event.target).value)">
+                    <option value="">All</option><option value="A">A</option><option value="B">B</option><option value="D">D</option>
+                </select>
+            </div>
+            <div class="col-md-3"><button class="btn btn-primary" (click)="loadQueue()">Load</button></div>
+        </div>
+    </div>
+
+    <div class="card-common bg-white mb-3" *ngIf="rows() as list">
+        <p class="text-muted mb-0" *ngIf="!list.length">Nothing in this state.</p>
+        <div class="table-responsive" *ngIf="list.length">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Pseudonym</th><th>Source</th><th>State</th><th>Groups to decide</th><th>Annotators</th><th></th></tr></thead>
+                <tbody>
+                    <tr *ngFor="let r of list" [class.table-active]="detail()?.id === r.id">
+                        <td><code>{{ r.pseudoId | slice:0:8 }}</code></td>
+                        <td>{{ r.source }}<span *ngIf="r.isSynthetic"> (synthetic)</span></td>
+                        <td>{{ stateText[r.state] }}<span class="badge bg-info ms-1" *ngIf="r.reviewRequested">test</span></td>
+                        <td class="small"><div *ngFor="let p of r.pending">{{ p.group }}: {{ reasonText[p.reason] ?? p.reason }}</div></td>
+                        <td class="small"><div *ngFor="let t of r.tasks">{{ t.annotator }}: {{ t.status }}<span class="text-danger" *ngIf="t.errorCode"> ({{ t.errorCode }})</span></div></td>
+                        <td><button class="btn btn-sm btn-outline-primary" (click)="open(r)">Open</button></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-3" *ngIf="detail() as d">
+        <div class="col-lg-7">
+            <div class="card-common bg-white">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="mb-0">CV <code>{{ d.pseudoId | slice:0:8 }}</code> · {{ d.source }} · {{ d.preprocessingVersion }}</h5>
+                    <span class="badge bg-secondary">{{ stateText[d.state] }}</span>
+                </div>
+                <div class="small text-muted mb-2">
+                    <span class="mark-a me-3">annotator A</span><span class="mark-b me-3">annotator B</span><span class="mark-draft">your evidence</span>
+                    — select text to add it as evidence for {{ editing() ?? 'a group' }}.
+                </div>
+                <pre class="cv-text border rounded p-2 mb-0" (mouseup)="captureSelection()"><span *ngFor="let s of segments()" [attr.data-start]="s.start"
+                    [class.mark-a]="s.a" [class.mark-b]="s.b" [class.mark-draft]="s.draft">{{ s.text }}</span></pre>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card-common bg-white mb-3">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>Group</th><th>A</th><th>B</th><th>Result</th></tr></thead>
+                    <tbody>
+                        <tr *ngFor="let g of d.groups" class="group-row" [class.active]="editing() === g.code" (click)="edit(g)" role="button">
+                            <td>{{ g.nameEn }}</td>
+                            <td [title]="label(d, 'a', g.code)?.rationale ?? ''">{{ label(d, 'a', g.code)?.level ?? '—' }}
+                                <span class="text-danger" *ngFor="let i of label(d, 'a', g.code)?.issues">⚠</span></td>
+                            <td [title]="label(d, 'b', g.code)?.rationale ?? ''">{{ label(d, 'b', g.code)?.level ?? '—' }}
+                                <span class="text-danger" *ngFor="let i of label(d, 'b', g.code)?.issues">⚠</span></td>
+                            <td>
+                                <span *ngIf="!g.resolution.pending">{{ g.resolution.level }} <span class="text-muted">({{ reasonText[g.resolution.resolution] }})</span></span>
+                                <span class="text-danger" *ngIf="g.resolution.pending">{{ reasonText[g.resolution.needsAdjudication ?? 'pending'] }}</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="card-common bg-white" *ngIf="editingGroup() as g">
+                <h6>{{ g.nameEn }} / {{ g.nameVi }}</h6>
+                <div class="small mb-2" *ngIf="label(d, 'a', g.code) as a"><strong>A:</strong> {{ a.rationale }} <span class="text-danger">{{ a.issues.join(', ') }}</span></div>
+                <div class="small mb-2" *ngIf="label(d, 'b', g.code) as b"><strong>B:</strong> {{ b.rationale }} <span class="text-danger">{{ b.issues.join(', ') }}</span></div>
+
+                <label class="form-label small" for="level">Level</label>
+                <select id="level" class="form-select form-select-sm mb-2" [value]="draftLevel()" (change)="draftLevel.set(+$any($event.target).value)">
+                    <option *ngFor="let l of levels; let i = index" [value]="i">{{ l }}</option>
+                </select>
+
+                <ng-container *ngIf="draftLevel() > 0">
+                    <div class="small fw-semibold">Evidence</div>
+                    <div class="small text-muted" *ngIf="!draftSpans().length">Select a passage in the CV and add it.</div>
+                    <div class="border rounded p-2 mb-2 small" *ngFor="let span of draftSpans(); let i = index">
+                        <div class="mb-1">“{{ quote(span) }}” <span class="text-muted">[{{ span.start }}–{{ span.end }}]</span></div>
+                        <div class="d-flex gap-2">
+                            <select class="form-select form-select-sm" [value]="span.indicator ?? ''" (change)="setSpanIndicator(i, $any($event.target).value)">
+                                <option value="" disabled>Indicator…</option>
+                                <option *ngFor="let ind of g.indicators" [value]="ind.code">{{ ind.code }} – {{ ind.textEn }}</option>
+                            </select>
+                            <button class="btn btn-sm btn-outline-danger" (click)="removeSpan(i)">Remove</button>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mb-2" *ngIf="selection() as sel">
+                        <select class="form-select form-select-sm" [value]="draftIndicator()" (change)="draftIndicator.set($any($event.target).value)">
+                            <option *ngFor="let ind of g.indicators" [value]="ind.code">{{ ind.code }} – {{ ind.textEn }}</option>
+                        </select>
+                        <button class="btn btn-sm btn-outline-success text-nowrap" (click)="addSelection()">Add selection</button>
+                    </div>
+                </ng-container>
+
+                <label class="form-label small" for="reason">Reason</label>
+                <select id="reason" class="form-select form-select-sm mb-2" [value]="draftReason()" (change)="draftReason.set($any($event.target).value)">
+                    <option value="disagreement">Annotators disagree</option>
+                    <option value="test_review">Test-set review</option>
+                    <option value="correction">Correction of an agreed label</option>
+                </select>
+                <input class="form-control form-control-sm mb-2" placeholder="Note (optional)" [value]="draftNote()" (input)="draftNote.set($any($event.target).value)">
+                <button class="btn btn-sm btn-primary me-2" (click)="save()">Save decision</button>
+                <button class="btn btn-sm btn-outline-secondary" *ngIf="g.adjudication" (click)="removeDecision()">Remove decision</button>
+            </div>
+        </div>
+    </div>
+</ng-container>

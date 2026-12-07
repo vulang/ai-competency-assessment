@@ -73,6 +73,13 @@ public class CvDocument
     [Column("pii_counts", TypeName = "jsonb")]
     public string? PiiCounts { get; set; }
 
+    /// <summary>
+    /// Where an imported (source B, C or D) document came from: dataset, licence, generator and scenario.
+    /// Null for participants' uploads. Never a link to a person.
+    /// </summary>
+    [Column("provenance", TypeName = "jsonb")]
+    public string? Provenance { get; set; }
+
     [Column("error_code"), MaxLength(64)]
     public string? ErrorCode { get; set; }
 

@@ -60,7 +60,7 @@ cleanup() {
 trap cleanup EXIT
 # Force synthetic local settings; provider calls are not part of this smoke test.
 export POSTGRES_DB=ai_competency POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres
-export AUTHENTICATION_ISSUER=http://localhost:5000/ OPENAI_API_KEY=
+export AUTHENTICATION_ISSUER=http://localhost:5080/ OPENAI_API_KEY=
 build_option=--build
 if [[ ${VALIDATION_REUSE_IMAGES:-0} == 1 ]]; then build_option=--no-build; fi
 if ! "${compose[@]}" up "$build_option" --detach --wait --wait-timeout 240; then

@@ -52,6 +52,12 @@ jobs:
           python -m cv_analyzer.research.evaluate "$RUNNER_TEMP/cv-synthetic" --min-recall 0.98
         env:
           PYTHONPATH: src
+      # Leak checks on committed dataset manifests (thesis §2.4.4): splits, pseudonyms, near-duplicates, test lock.
+      - run: |
+          shopt -s nullglob
+          for manifest in data/cv-dataset/*/manifest.json; do python -m cv_analyzer.research.splits check "$manifest"; done
+        env:
+          PYTHONPATH: src
   compose:
     runs-on: ubuntu-latest
     steps:

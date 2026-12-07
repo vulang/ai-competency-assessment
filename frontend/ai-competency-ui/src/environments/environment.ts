@@ -2,7 +2,7 @@ export const environment = {
   production: false,
   apiUrl: '',
   oidc: {
-    authority: 'http://localhost:5000',
+    authority: 'http://localhost:5080',
     client_id: 'ai-competency-ui',
     redirect_uri: 'http://localhost:4200/callback',
     post_logout_redirect_uri: 'http://localhost:4200/',

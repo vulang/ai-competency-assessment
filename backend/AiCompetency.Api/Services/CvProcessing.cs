@@ -7,8 +7,8 @@ using Microsoft.Extensions.Options;
 
 namespace AiCompetency.Api.Services;
 
-/// <summary>Wakes the processing worker after an upload; the worker also polls, so a lost signal only delays.</summary>
-public sealed class CvProcessingSignal
+/// <summary>Wakes a background worker after new work is queued; workers also poll, so a lost signal only delays.</summary>
+public abstract class CvWorkSignal
 {
     private readonly Channel<bool> _channel = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
@@ -23,6 +23,9 @@ public sealed class CvProcessingSignal
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
     }
 }
+
+/// <summary>Wakes the processing worker after an upload.</summary>
+public sealed class CvProcessingSignal : CvWorkSignal;
 
 /// <summary>
 /// Sends pending uploads to the cv-analyzer and stores the result: replaced values in the vault, the

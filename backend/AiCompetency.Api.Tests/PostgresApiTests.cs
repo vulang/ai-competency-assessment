@@ -38,7 +38,7 @@ public class PostgresApiTests : IAsyncLifetime
         using var admin = _factory!.CreateClient();
         var discovery = await admin.GetFromJsonAsync<JsonElement>("/.well-known/openid-configuration");
         Assert.Equal(new Uri(admin.BaseAddress!, "connect/logout").ToString(), discovery.GetProperty("end_session_endpoint").GetString());
-        Assert.Equal("http://localhost:5000/", discovery.GetProperty("issuer").GetString());
+        Assert.Equal("http://localhost:5080/", discovery.GetProperty("issuer").GetString());
         await Login(admin, "admin@example.com");
         var unreviewed = await admin.PostAsJsonAsync("/api/questions", new {
             title = "Integration Q", prompt = "Choose A", type = "mcq_single", competencyGroupId = "Data",
@@ -164,7 +164,7 @@ public class PostgresApiTests : IAsyncLifetime
         {
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?> {
-                ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5000/"
+                ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5080/"
             }));
             builder.ConfigureServices(services => services.AddHttpClient<MlService>()
                 .ConfigurePrimaryHttpMessageHandler(() => new UnavailableMlHandler()));
