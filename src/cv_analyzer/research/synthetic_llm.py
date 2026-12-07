@@ -15,7 +15,7 @@ falling back to CV_LLM_*.
 
 Usage:
   python -m cv_analyzer.research.synthetic_llm --out DIR [--count 70] [--seed 11]
-         [--upload http://localhost:5000 --token TOKEN]
+         [--upload http://localhost:5080 --token TOKEN]
 """
 import argparse
 import hashlib

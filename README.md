@@ -13,7 +13,7 @@ Install Docker with Docker Compose v2, then run from the repository root:
 The script copies `infra/.env.example` to `infra/.env` if needed and builds/starts PostgreSQL, the API, frontend, ML service, CV analyzer, question generator, MongoDB, RabbitMQ, MinIO, and Qdrant. MinIO builds a pinned community release from source. The compose project is named `ai-cas-dev`; its volumes are separate from the old default `infra` project.
 
 - UI: http://localhost:4200
-- API / Swagger: http://localhost:5000/swagger
+- API / Swagger: http://localhost:5080/swagger
 - ML service: http://localhost:8001/docs
 - CV analyzer: http://localhost:8002/docs
 - Question generator: http://localhost:8000/docs
@@ -60,7 +60,7 @@ Use .NET 8 or a compatible newer SDK, Node.js 22, and Python 3.12. Start the sup
 ```bash
 dotnet restore ai-competency-assessment.sln
 dotnet tool restore
-dotnet run --project backend/AiCompetency.Api --urls http://localhost:5000
+dotnet run --project backend/AiCompetency.Api --urls http://localhost:5080
 ```
 
 In a second terminal:

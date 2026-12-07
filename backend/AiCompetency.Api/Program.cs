@@ -97,7 +97,7 @@ builder.Services.AddOpenIddict()
     })
     .AddServer(options =>
     {
-        options.SetIssuer(new Uri(builder.Configuration["Authentication:Issuer"] ?? "http://localhost:5000/"));
+        options.SetIssuer(new Uri(builder.Configuration["Authentication:Issuer"] ?? "http://localhost:5080/"));
         options.SetTokenEndpointUris("connect/token")
                .SetAuthorizationEndpointUris("connect/authorize")
                .SetEndSessionEndpointUris("connect/logout");

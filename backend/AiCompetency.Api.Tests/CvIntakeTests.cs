@@ -365,7 +365,7 @@ public sealed class CvIntakeFixture : IAsyncLifetime
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5000/",
+                ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5080/",
                 ["Cv:PollSeconds"] = "1", ["Cv:RetryDelaySeconds"] = "1", ["Cv:MaxUploadBytes"] = "65536",
                 ["Cv:RetentionSweepMinutes"] = "600", ["Cv:OrphanGraceMinutes"] = "60",
                 ["Cv:Annotation:RetryDelaySeconds"] = "1", ["Cv:Annotation:MaxAttempts"] = "2"
