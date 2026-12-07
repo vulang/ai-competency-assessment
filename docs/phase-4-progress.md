@@ -5,7 +5,9 @@ Status: **tooling complete on 2026-12-01; the dataset itself is not built yet.**
 - sampling and translating the public resumes: done on 2026-12-05; 280 profiles, 274 of them Ready;
 - running the LLM annotators: done on 2026-12-06 for all 274 Ready CVs, under guide v3 (see [Full run](#full-run-2026-12-06));
 - adjudication: done on 2026-12-06 for all 274 Ready CVs; an AI assistant drafted the last 54 decisions, they were saved unchanged, and the project owner then confirmed the four rules behind them that go beyond v3; 11 agreed labels were corrected under those rules the same day, and one pipeline label was raised to Advanced on 2026-12-07 (see [Full run](#full-run-2026-12-06));
-- test-set review: not started;
+- quality review of the 6 `too_short` profiles: the project owner excluded all six on 2026-12-07;
+- building the splits: done on 2026-12-07; 195 train, 23 validation and 56 test CVs, with the 20 pilot CVs kept out of test (see [Splits](#splits-2026-12-07));
+- test-set review: not started; a person must confirm all seven groups of the 56 test CVs;
 - reaching N ≥ 150 annotated human-written CVs: 274 Ready CVs are complete; whether they count depends on the supervisor accepting translated public profiles in place of real CVs (item 2 of [Still to do](#still-to-do)).
 
 The completion criteria (N ≥ 150, an IAA report, a locked manifest, a leak check in CI) are therefore **not met**; see [Still to do](#still-to-do).
@@ -15,7 +17,7 @@ The completion criteria (N ≥ 150, an IAA report, a locked manifest, a leak che
 - **No real CVs: public resumes are the evaluation data** (decided by the project owner on 2026-12-01). Collecting source-A CVs is not possible, so:
   - **Source B is the Djinni Recruitment Dataset**, English part ([Hugging Face](https://huggingface.co/datasets/lang-uk/recruitment-dataset-candidate-profiles-english); Drushchak & Romanyshyn, UNLP 2024). It holds 210,250 anonymised profiles of IT candidates from djinni.co (2020–2023) under the MIT licence. It is the only candidate found that is IT-only, large, already anonymised and clearly licensed. Other Hugging Face resume sets were rejected: they are small, have no licence, or were scraped from resume sites and relicensed by the uploader.
   - **Translation.** Profiles are sampled by role, with data and AI roles weighted up and up to half of each role's profiles mentioning AI. By default, 70% are translated into Vietnamese by an LLM and 30% stay in English; Vietnamese IT CVs are often written in English. Each profile is imported once, in one language. The LLM sees only de-identified text, and a translation is rejected if it changes placeholders, its length is implausible, it is not Vietnamese, or it contains an identifier.
-  - **Evaluation sets.** `splits.py build --eval-sources A,B` lets B into validation and test; synthetic CVs (D) never enter them. The manifest and the lock record the policy, and `check` enforces it. A resume and any translation of it share a split through the provenance `origin`.
+  - **Evaluation sets.** `splits.py build --eval-sources A,B` lets B into validation and test; synthetic CVs (D) never enter them. The manifest and the lock record the policy, and `check` enforces it. A resume and any translation of it share a split through the provenance `origin`. `--not-in-test` keeps named CVs, such as the pilot, out of test; the manifest lists them and `check` enforces it.
   - **Consequences for the thesis.** The claim becomes a method evaluated on human-written public profiles, not on real student CVs. Djinni profiles are shorter (median about 750 characters) and less sectioned than full CVs, come from the Ukrainian IT market, and 70% are machine-translated. These are limitations for Chapter 3, and generalisation to real Vietnamese CVs becomes future work. **Confirm this framing with the supervisor.**
   - The source-A path (consent, PII gate, `/candidate/cv`) stays in place, unused.
 - **Two LLM annotators, with a person adjudicating** (roadmap §8.2 item 1, decided by the project owner on 2026-12-01). This replaces both Label Studio and the thesis's two human annotators. Two independently configured LLMs label every CV; a person decides the groups they disagree on, and confirms every group of every test-set CV. Consequences for the thesis:
@@ -96,7 +98,7 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
 | Script | Purpose |
 | --- | --- |
 | `iaa.py` | Thesis Table 3.2 from the export: gold 7 × 4 distribution, QWK per group with bootstrap CI, Krippendorff α (ordinal), level-0 agreement and κ, adjudication rate and reasons, span token F1, level-0 rate, spans per label, excluded CVs. QWK and α match scikit-learn and the `krippendorff` package on a reference set (tested). |
-| `splits.py build` | Groups CVs by pseudonym, provenance origin and near-duplicates. Only complete CVs of the evaluation sources (`--eval-sources`, default A; use `A,B`) go to val/test; other sources go to train, C to pretrain, D never to evaluation. Placement is a seeded hash, so it is stable as data grows. Writes `manifest.json` (no text), the split JSONL files and `review-request.json`. |
+| `splits.py build` | Groups CVs by pseudonym, provenance origin and near-duplicates. Only complete CVs of the evaluation sources (`--eval-sources`, default A; use `A,B`) go to val/test; other sources go to train, C to pretrain, D never to evaluation. Placement is a seeded hash, so it is stable as data grows. CVs named with `--not-in-test` (JSON lists of IDs, such as `pilot-20.json`) go to validation or train instead of test. Writes `manifest.json` (no text), the split JSONL files and `review-request.json`. |
 | `splits.py lock` | Freezes the test set; refused while any test CV lacks human review. Later builds keep exactly the locked test set. |
 | `splits.py check` | Leak checks on a manifest; CI runs it on every `data/cv-dataset/*/manifest.json`. It checks: CVs outside the recorded evaluation sources, or synthetic CVs, in val/test; a pseudonym, origin or near-duplicate cluster across splits; pretrain text of an evaluation CV, the lock (IDs and text hash), and human review of test CVs. |
 | `eda.py` | Thesis §3.3: token lengths, section rates, bilingual share, AI-tool frequencies from the dictionary, vocabulary overlap between levels, and shortcut candidates (words nearly exclusive to one level). It leaves out the test split when given a manifest. |
@@ -132,7 +134,8 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
 6. **Build the splits.** Export the dataset to `data/cv-private/`, then:
 
    ```bash
-   python -m cv_analyzer.research.splits build EXPORT.jsonl --out data/cv-private/cvds-v1 --eval-sources A,B
+   python -m cv_analyzer.research.splits build EXPORT.jsonl --out data/cv-private/cvds-v1 --eval-sources A,B \
+     --not-in-test data/cv-private/djinni/pilot-20.json
    ```
 
    Paste `review-request.json` at `/admin/annotation`, and review every test CV.
@@ -141,9 +144,9 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
 
 ## Verification
 
-- **Python:** 15 new tests:
+- **Python:** 16 new tests:
   - annotation: quote alignment, the PII guard, labels and issues, the repair turn, outages, profiles and independence, the API with a stubbed HTTP endpoint;
-  - dataset: agreement statistics against reference values, the Table 3.2 report, splits with pseudonym and near-duplicate grouping, locking and leak detection, EDA shortcut detection, synthetic-CV scenarios and rendering, evaluation on public resumes with a resume and its translation kept together, and sampling, de-identification before translation and translation checks for public resumes.
+  - dataset: agreement statistics against reference values, the Table 3.2 report, splits with pseudonym and near-duplicate grouping, locking and leak detection, EDA shortcut detection, synthetic-CV scenarios and rendering, evaluation on public resumes with a resume and its translation kept together, development CVs kept out of test, and sampling, de-identification before translation and translation checks for public resumes.
 
   A live run sampled 9 real Djinni profiles and rendered them in English; they went through preprocessing with no personal data found and no quality flags.
 
@@ -299,6 +302,26 @@ The ten rules were drawn from these CVs, and the next guide version will include
 
 **Gold labels.** All 274 Ready CVs are complete. After the 11 corrections and the pipeline decision, the level-0 rate is 0.89 (0.90 before them), and the labels above 0 are 170 Basic, 38 Intermediate and 1 Advanced. DATA has 89 of them, APPLICATION 67, FOUNDATION 35, TOOLS 8, FUTURE_OF_WORK 7, CRITICAL_THINKING 3 and ETHICS none. Since 2026-12-07 a label the adjacent-level rule sets no longer keeps the spans that cite an indicator above its level; that took 56 spans off 38 labels and changed no level.
 
+## Splits (2026-12-07)
+
+The project owner excluded the 6 `too_short` profiles. They stay NeedsReview and are never annotated, and the manifest lists them as `not_ready`. The splits were built from the export of 2026-12-07 (`data/cv-private/full/export-v3-all-corrected.jsonl`, the state after the pipeline decision) into the git-ignored `data/cv-private/cvds-v1/`:
+
+```bash
+python -m cv_analyzer.research.splits build data/cv-private/full/export-v3-all-corrected.jsonl \
+  --out data/cv-private/cvds-v1 --eval-sources A,B --not-in-test data/cv-private/djinni/pilot-20.json
+```
+
+| Split | CVs | From the pilot | From the held-out batch | From the full run |
+| --- | --- | --- | --- | --- |
+| train | 195 | 18 | 28 | 149 |
+| validation | 23 | 2 | 3 | 18 |
+| test | 56 | 0 | 9 | 47 |
+
+- One pilot CV would have gone to test; `--not-in-test` moved it to train, and no other CV moved.
+- No near-duplicate pairs were found, and every Djinni profile was imported in one language only, so each group is a single CV.
+- The test set has 40 Vietnamese and 16 English CVs; 30 mention AI. Its gold labels above 0 are 34 Basic and 3 Intermediate, none Advanced, and none in CRITICAL_THINKING or ETHICS. 13 of its groups already carry a person's decision.
+- `check` reports only that the 56 test CVs lack human review. They are listed in `review-request.json`.
+
 ## Still to do
 
 1. **Guide v3 and adjudication.**
@@ -306,12 +329,11 @@ The ten rules were drawn from these CVs, and the next guide version will include
    - An AI assistant drafted the 54 decisions from the full run, and they were saved unchanged. The project owner confirmed the four rules behind them that go beyond v3 on 2026-12-06 (see [Rules confirmed after the full run](annotation-guide.md#rules-confirmed-after-the-full-run)). Still to do: check the 11 close calls among the 54 drafted decisions (see [Full run](#full-run-2026-12-06)), and say in Chapter 3 and the datasheet how those decisions and the 11 corrections of agreed labels were made.
    - AI learning outside courses, such as Kaggle learning competitions, is not covered by the coursework rule; the check against the confirmed rules left it out. Test-set CVs get these checks anyway, because a person confirms all seven of their groups.
    - Check DATA on the product-analytics Data Science CV. It was Intermediate by agreement under v1 and has been Basic since v2, and no person has reviewed it.
-   - Keep the 20 pilot CVs out of the test set, as guide v3 requires; `splits.py` does not do this yet.
    - Decide how to get enough labels at levels 1–3: longer, AI-rich Djinni profiles for the rest of the sample, source D synthetic CVs, or both. Only one Advanced label has survived in the 274 Ready CVs, set by a person, and CRITICAL_THINKING, ETHICS and FUTURE_OF_WORK have almost none above 0. Don't loosen the guide to get them.
 2. **Confirm with the supervisor** that public, partly translated profiles may replace real CVs as evaluation data, and how Chapter 3 states the limitation.
-3. **Quality review** of the 6 `too_short` profiles: approve or exclude each. The full run went ahead without them, so an approved profile still needs annotating.
+3. ~~**Quality review** of the 6 `too_short` profiles~~: all six excluded on 2026-12-07.
 4. **Confirm with the supervisor:** the adjacent-level rule, and reporting LLM–LLM agreement for RQ1. Across the 254 CVs outside the pilot, the rule decided 37 groups and took A's level in 34 of them; it also turned all 5 proposed Advanced labels into Intermediate, and a person has since raised one of them, a DATA pipeline, to Advanced (see [Full run](#full-run-2026-12-06)). Sending adjacent disagreements to a person instead would add those 37 groups, in 27 CVs, 15 of which have no other disagreement for a person to decide.
 5. **Source C and D:** job postings are optional (the Djinni dataset also has a job-description part). Generate source D with `synthetic_llm.py` if class balance needs it.
-6. **Build, review, lock and commit** the cvds-v1 manifest. Then run `iaa.py` and `eda.py`, and fill in the datasheet.
+6. **Review, lock and commit** the cvds-v1 manifest (built on 2026-12-07, see [Splits](#splits-2026-12-07)): request review of the 56 test CVs with `review-request.json`, have a person confirm all seven groups of each, export, rebuild with the same options, and lock. Then run `iaa.py` and `eda.py`, and fill in the datasheet.
 7. **UI for the Annotator role:** let non-admin adjudicators reach `/admin/annotation` if people other than the owner will adjudicate.
 8. **Decision records:** export each decision's `note` and `guideline_version`, which the export drops, and consider making `ValidateAdjudication` enforce v3's indicator rule: refuse a decision whose spans cite an indicator above its level, or none at its level. Three decisions broke it before they were re-saved: two cited an indicator above their level, and one had none at its level.

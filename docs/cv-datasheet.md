@@ -24,8 +24,8 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
   - a public resume and any translation of it share a split (provenance `origin`);
   - the test set is locked (`test.lock.json`).
 
-  **[to fill: counts per split and source]**
-- **Excluded:** CVs flagged by preprocessing (NeedsReview), failed uploads, and CVs without complete gold labels. **[to fill: counts by reason]**
+  Built on 2026-12-07, before the test lock: 195 train, 23 validation and 56 test CVs, all from source B; the 20 pilot CVs are kept out of test (`policy.not_in_test`).
+- **Excluded:** CVs flagged by preprocessing (NeedsReview), failed uploads, and CVs without complete gold labels. For this version: 6 public profiles flagged `too_short`, excluded by the project owner after quality review.
 - **Sensitive data:** removed before storage in the analysis schema: names, e-mails, phones, URLs, ID numbers, dates of birth, addresses, demographic fields. These are replaced by tokens such as `[NAME]`. Institution and company names are kept, with their spans, for the proxy analysis of §1.3.4.
 
 ## Collection
