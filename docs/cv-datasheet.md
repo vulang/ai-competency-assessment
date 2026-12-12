@@ -4,7 +4,7 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
 
 ## Motivation
 
-- **Purpose:** to train and evaluate models that infer, from a CV, the level (0 – no evidence, Basic, Intermediate, Advanced) of seven AI-competency groups with evidence spans, for the thesis *Nghiên cứu phương pháp học máy trong đánh giá năng lực sử dụng AI* (v8.1).
+- **Purpose:** to train and evaluate models that infer, from a CV, the level (0 – no evidence, Basic, Intermediate, Advanced) of seven AI-competency groups with evidence spans, for the thesis *Nghiên cứu phương pháp học máy trong đánh giá năng lực sử dụng AI* (v8.3).
 - **Created by:** the thesis author (project owner) within the AI-CAS system. **[to fill: institution, supervisor]**
 - **Funding:** **[to fill]**
 
