@@ -1,16 +1,16 @@
 # Phase 4 — Annotation, evidence spans and the CV dataset
 
-Status: **tooling complete on 2026-12-01; the dataset itself is not built yet.** Real CVs cannot be collected, so public resumes (source B), most of them translated into Vietnamese, take their place as evaluation data (see [Decisions](#decisions)). Every step from public resume to locked test set has working, tested code. Where the steps that need an LLM endpoint or a person stand:
+Status: **tooling complete on 2026-12-01; dataset cvds-v1 built, and its test set locked on 2026-12-12.** Real CVs cannot be collected, so public resumes (source B), most of them translated into Vietnamese, take their place as evaluation data (see [Decisions](#decisions)). Every step from public resume to locked test set has working, tested code. Where the steps that need an LLM endpoint or a person stand:
 
 - sampling and translating the public resumes: done on 2026-12-05; 280 profiles, 274 of them Ready;
 - running the LLM annotators: done on 2026-12-06 for all 274 Ready CVs, under guide v3 (see [Full run](#full-run-2026-12-06));
 - adjudication: done on 2026-12-06 for all 274 Ready CVs; an AI assistant drafted the last 54 decisions, they were saved unchanged, and the project owner then confirmed the four rules behind them that go beyond v3; 11 agreed labels were corrected under those rules the same day, and one pipeline label was raised to Advanced on 2026-12-07 (see [Full run](#full-run-2026-12-06));
 - quality review of the 6 `too_short` profiles: the project owner excluded all six on 2026-12-07;
 - building the splits: done on 2026-12-07; 195 train, 23 validation and 56 test CVs, with the 20 pilot CVs kept out of test (see [Splits](#splits-2026-12-07));
-- test-set review: not started; a person must confirm all seven groups of the 56 test CVs;
+- test-set review and lock: done on 2026-12-12; the project owner confirmed all seven groups of the 56 test CVs, with AI-drafted suggestions in view, and the test set is locked (see [Test-set review and lock](#test-set-review-and-lock-2026-12-12));
 - reaching N ≥ 150 annotated human-written CVs: 274 Ready CVs are complete; whether they count depends on the supervisor accepting translated public profiles in place of real CVs (item 2 of [Still to do](#still-to-do)).
 
-The completion criteria (N ≥ 150, an IAA report, a locked manifest, a leak check in CI) are therefore **not met**; see [Still to do](#still-to-do).
+Of the completion criteria (N ≥ 150, an IAA report, a locked manifest, a leak check in CI), the locked manifest and the leak check are met. N ≥ 150 waits on the supervisor, and the IAA report on the final export is still to run; see [Still to do](#still-to-do).
 
 ## Decisions
 
@@ -322,6 +322,18 @@ python -m cv_analyzer.research.splits build data/cv-private/full/export-v3-all-c
 - The test set has 40 Vietnamese and 16 English CVs; 30 mention AI. Its gold labels above 0 are 34 Basic and 3 Intermediate, none Advanced, and none in CRITICAL_THINKING or ETHICS. 13 of its groups already carry a person's decision.
 - `check` reports only that the 56 test CVs lack human review. They are listed in `review-request.json`.
 
+## Test-set review and lock (2026-12-12)
+
+The 56 test CVs were queued for review on 2026-12-07 and the project owner confirmed their groups at `/admin/annotation` between 2026-12-09 and 2026-12-12.
+
+- **How the review was done.** The owner worked from a local worksheet (`data/cv-private/cvds-v1/review-worksheet.html`) that showed, for every group, the current label, both annotators' levels and reasons, and a suggestion drafted by an AI assistant (Claude) from the CV text under guide v3 and the four rules confirmed after the full run (`suggestions-ai-draft.json`). The test labels are therefore not an independent human reading; Chapter 3 and the datasheet must say so.
+- **Bulk confirmation.** In 26 CVs where annotator A, annotator B and the suggestion gave every group 0, the remaining 182 groups were saved as 0 in one batch at the owner's request. Each carries the note "Bulk-confirmed at the owner's request: annotators A, B and the AI-draft suggestion all give 0." The other groups were saved by the owner one at a time.
+- **Decisions.** All 392 test groups carry a decision: 379 with reason `test_review`, and 13 from the earlier adjudication (12 `disagreement`, 1 `correction`), which count as reviewed. Some of those 13 were among the 54 AI-drafted decisions of the full run.
+- **Changes.** 26 of the 392 groups changed level in the review: 25 up and 1 down. 18 of them were labels both annotators agreed on, 6 had been settled by the lower-of-adjacent rule, and 2 were earlier decisions.
+- **Test labels.** Above 0: 27 Basic, 15 Intermediate and 6 Advanced. By group: FOUNDATION 10, DATA 14, APPLICATION 14, CRITICAL_THINKING 3, TOOLS 3, FUTURE_OF_WORK 4, ETHICS 0. All six Advanced labels come from two CVs, each raised three levels in the review: a GIS data scientist (FOUNDATION, DATA, CRITICAL_THINKING) and an ML engineer and lecturer (FOUNDATION, APPLICATION, FUTURE_OF_WORK).
+- **Indicator rule.** Five test labels break the guide's rule that a level 1–3 needs a span at its level and none above it: FOUNDATION 2 of `5c1b2099` (only level-1 indicators), and four groups of `2695a472` (FOUNDATION 3 and CRITICAL_THINKING 3 with no level-3 indicator, APPLICATION 2 citing `APPLICATION.3.1`, FUTURE_OF_WORK 2 with only `FUTURE_OF_WORK.1.3`). The lock covers the test IDs and their text, not the labels, so these can be corrected without unlocking.
+- **Rebuild and lock.** The export of 2026-12-12 (`data/cv-private/cvds-v1/export-2026-12-12.jsonl`) was built with the same command as on 2026-12-07. The test set is unchanged (the same 56 IDs), the splits are again 195 / 23 / 56, and `check` reports no problems. `splits lock` froze the test set (text hash `72b409ea…`), and `manifest.json` and `test.lock.json` are committed in `data/cv-dataset/cvds-v1/`.
+
 ## Still to do
 
 1. **Guide v3 and adjudication.**
@@ -334,6 +346,6 @@ python -m cv_analyzer.research.splits build data/cv-private/full/export-v3-all-c
 3. ~~**Quality review** of the 6 `too_short` profiles~~: all six excluded on 2026-12-07.
 4. **Confirm with the supervisor:** the adjacent-level rule, and reporting LLM–LLM agreement for RQ1. Across the 254 CVs outside the pilot, the rule decided 37 groups and took A's level in 34 of them; it also turned all 5 proposed Advanced labels into Intermediate, and a person has since raised one of them, a DATA pipeline, to Advanced (see [Full run](#full-run-2026-12-06)). Sending adjacent disagreements to a person instead would add those 37 groups, in 27 CVs, 15 of which have no other disagreement for a person to decide.
 5. **Source C and D:** job postings are optional (the Djinni dataset also has a job-description part). Generate source D with `synthetic_llm.py` if class balance needs it.
-6. **Review, lock and commit** the cvds-v1 manifest (built on 2026-12-07, see [Splits](#splits-2026-12-07)): request review of the 56 test CVs with `review-request.json`, have a person confirm all seven groups of each, export, rebuild with the same options, and lock. Then run `iaa.py` and `eda.py`, and fill in the datasheet.
+6. ~~**Review, lock and commit** the cvds-v1 manifest~~: done on 2026-12-12 (see [Test-set review and lock](#test-set-review-and-lock-2026-12-12)). Still to do: correct or confirm the five test labels that break the indicator rule, run `iaa.py` and `eda.py` on `export-2026-12-12.jsonl`, and fill in the datasheet, including how the test set was reviewed.
 7. **UI for the Annotator role:** let non-admin adjudicators reach `/admin/annotation` if people other than the owner will adjudicate.
 8. **Decision records:** export each decision's `note` and `guideline_version`, which the export drops, and consider making `ValidateAdjudication` enforce v3's indicator rule: refuse a decision whose spans cite an indicator above its level, or none at its level. Three decisions broke it before they were re-saved: two cited an indicator above their level, and one had none at its level.

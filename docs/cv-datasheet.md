@@ -24,7 +24,7 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
   - a public resume and any translation of it share a split (provenance `origin`);
   - the test set is locked (`test.lock.json`).
 
-  Built on 2026-12-07, before the test lock: 195 train, 23 validation and 56 test CVs, all from source B; the 20 pilot CVs are kept out of test (`policy.not_in_test`).
+  195 train, 23 validation and 56 test CVs, all from source B; the 20 pilot CVs are kept out of test (`policy.not_in_test`). The test set was locked on 2026-12-12.
 - **Excluded:** CVs flagged by preprocessing (NeedsReview), failed uploads, and CVs without complete gold labels. For this version: 6 public profiles flagged `too_short`, excluded by the project owner after quality review.
 - **Sensitive data:** removed before storage in the analysis schema: names, e-mails, phones, URLs, ID numbers, dates of birth, addresses, demographic fields. These are replaced by tokens such as `[NAME]`. Institution and company names are kept, with their spans, for the proxy analysis of §1.3.4.
 
@@ -46,7 +46,7 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
   - level 1–3 without a span;
   - invalid labels.
 
-  Adjacent non-zero levels take the lower one. A person reviews all seven groups of every test CV. **[to fill: adjudicator(s), adjudication rate, corrections of agreed labels]**
+  Adjacent non-zero levels take the lower one. A person reviews all seven groups of every test CV. For cvds-v1 the project owner reviewed the test set with an AI-drafted suggestion in view for every group, and 182 of its 392 groups, where both annotators and the suggestion gave 0 to every group of the CV, were confirmed in one batch; the review changed 26 levels, 18 of them labels both annotators agreed on. **[to fill: adjudicator(s) and adjudication rate outside the test set]**
 - **Agreement:** QWK per group, Krippendorff α (ordinal), level-0 agreement between the two LLM annotators. **[to fill]** This is model–model agreement, not human inter-annotator agreement.
 
 ## Uses
