@@ -34,16 +34,16 @@
         <div class="row g-2 align-items-end">
             <div class="col-md-5">
                 <label class="form-label" for="purpose">Purpose of access</label>
-                <select id="purpose" class="form-select" [value]="purpose()" (change)="purpose.set($any($event.target).value)">
-                    <option value="">Choose a purpose…</option>
-                    <option *ngFor="let p of purposes" [value]="p.code">{{ p.label }}</option>
+                <select id="purpose" class="form-select" (change)="purpose.set($any($event.target).value)">
+                    <option value="" [selected]="!purpose()">Choose a purpose…</option>
+                    <option *ngFor="let p of purposes" [value]="p.code" [selected]="p.code === purpose()">{{ p.label }}</option>
                 </select>
             </div>
             <div class="col-md-3">
                 <label class="form-label" for="status">Status</label>
-                <select id="status" class="form-select" [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value)">
-                    <option value="">All</option>
-                    <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+                <select id="status" class="form-select" (change)="statusFilter.set($any($event.target).value)">
+                    <option value="" [selected]="!statusFilter()">All</option>
+                    <option *ngFor="let s of statuses" [value]="s" [selected]="s === statusFilter()">{{ s }}</option>
                 </select>
             </div>
             <div class="col-md-4">
