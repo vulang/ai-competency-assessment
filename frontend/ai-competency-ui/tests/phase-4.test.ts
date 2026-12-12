@@ -55,6 +55,7 @@ test('annotation helpers mark spans, trim selections and read research outputs',
   assert.deepEqual(parseDocumentIds(JSON.stringify({ documentIds: [id], reason: 'test_split' })), [id]);
   assert.deepEqual(parseDocumentIds(`ids: ${id}, junk`), [id]);
   assert.match(annotationError({ error: { error: 'span_required' } }, 'x'), /evidence span/);
+  assert.match(annotationError({ error: { error: 'indicator_at_level_required' } }, 'x'), /at the chosen level/);
 });
 
 test('annotation service calls the annotation API with purposes', () => {

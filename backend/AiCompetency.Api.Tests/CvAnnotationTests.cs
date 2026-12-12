@@ -77,15 +77,29 @@ public class CvAnnotationRulesTests
     [Fact]
     public void AdjudicationNeedsEvidenceForLevelsOneToThree()
     {
-        var indicators = new HashSet<string> { "DATA.2.1" };
+        var indicators = new HashSet<string> { "DATA.1.1", "DATA.2.1" };
         var span = new CvSpan(0, 10, "EXPERIENCE", "DATA.2.1");
+        var basic = new CvSpan(12, 18, "EXPERIENCE", "DATA.1.1");
         Assert.Null(CvAnnotationRules.ValidateAdjudication(2, [span], 20, indicators));
+        Assert.Null(CvAnnotationRules.ValidateAdjudication(2, [basic, span], 20, indicators));
         Assert.Null(CvAnnotationRules.ValidateAdjudication(0, [], 20, indicators));
         Assert.Equal("span_required", CvAnnotationRules.ValidateAdjudication(1, [], 20, indicators));
         Assert.Equal("spans_need_level", CvAnnotationRules.ValidateAdjudication(0, [span], 20, indicators));
         Assert.Equal("invalid_span", CvAnnotationRules.ValidateAdjudication(2, [span with { End = 21 }], 20, indicators));
         Assert.Equal("invalid_indicator", CvAnnotationRules.ValidateAdjudication(2, [span with { Indicator = "TOOLS.2.1" }], 20, indicators));
         Assert.Equal("invalid_level", CvAnnotationRules.ValidateAdjudication(4, [span], 20, indicators));
+    }
+
+    [Fact]
+    public void AdjudicationSpansCiteTheLabelsLevelAndNoneAbove()
+    {
+        var indicators = new HashSet<string> { "DATA.1.1", "DATA.2.1" };
+        var basic = new CvSpan(0, 5, "EXPERIENCE", "DATA.1.1");
+        var intermediate = new CvSpan(6, 10, "EXPERIENCE", "DATA.2.1");
+        Assert.Equal("indicator_above_level", CvAnnotationRules.ValidateAdjudication(1, [basic, intermediate], 20, indicators));
+        Assert.Equal("indicator_at_level_required", CvAnnotationRules.ValidateAdjudication(2, [basic], 20, indicators));
+        Assert.Equal("indicator_at_level_required", CvAnnotationRules.ValidateAdjudication(3, [intermediate], 20, indicators));
+        Assert.Null(CvAnnotationRules.ValidateAdjudication(1, [basic], 20, indicators));
     }
 
     [Fact]
@@ -186,6 +200,9 @@ public class CvAnnotationTests(CvIntakeFixture fixture) : IClassFixture<CvIntake
         Assert.True(record.GetProperty("human_reviewed").GetBoolean());
         Assert.Equal(2, record.GetProperty("gold").GetProperty("DATA").GetProperty("level").GetInt32());
         Assert.Equal("cv-guide-v3", record.GetProperty("guideline_version").GetString());
+        var dataDecision = record.GetProperty("adjudications").EnumerateArray().Single(a => a.GetProperty("group").GetString() == "DATA");
+        Assert.Equal("role is explicit", dataDecision.GetProperty("note").GetString());
+        Assert.Equal("cv-guide-v3", dataDecision.GetProperty("guideline_version").GetString());
 
         var audit = (await admin.GetFromJsonAsync<JsonElement>($"/api/admin/cv/audit?documentId={id}")).EnumerateArray().ToList();
         Assert.Contains(audit, a => a.GetProperty("action").GetString() == "annotate" && a.GetProperty("detail").GetString()!.Contains("llm.test"));

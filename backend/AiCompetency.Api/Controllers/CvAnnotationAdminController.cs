@@ -161,7 +161,7 @@ public sealed class CvAnnotationAdminController(ApplicationDbContext app, VaultD
         });
     }
 
-    /// <summary>A person's label for one group. A level 1–3 needs at least one span (thesis §2.3).</summary>
+    /// <summary>A person's label for one group. A level 1–3 needs a span citing an indicator at its level, and none above it.</summary>
     [HttpPut("documents/{id:guid}/groups/{group}")]
     public async Task<IActionResult> Adjudicate(Guid id, string group, AdjudicationRequest request)
     {

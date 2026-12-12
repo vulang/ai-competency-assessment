@@ -156,6 +156,40 @@ def test_split_can_evaluate_on_public_resumes_and_keeps_a_resume_with_its_transl
     assert f"{first['id']}: source B in {first['split']}" in problems
 
 
+def test_split_keeps_development_documents_out_of_test(tmp_path):
+    records = [record(f"a{i:02d}", f"p{i}", seed=i + 1, reviewed=True) for i in range(40)]
+    plain, _ = splits.build(records, "v", test_ratio=0.3, val_ratio=0.2)
+    test_ids = sorted(d["id"] for d in plain["documents"] if d["split"] == "test")
+    barred = test_ids[:3] + [next(d["id"] for d in plain["documents"] if d["split"] == "train")]
+
+    manifest, _ = splits.build(records, "v", test_ratio=0.3, val_ratio=0.2, not_in_test=barred)
+    placed = {d["id"]: d["split"] for d in manifest["documents"]}
+    assert all(placed[i] in ("train", "val") for i in barred)
+    # Only the barred documents move: the rest of the test set is the same.
+    assert sorted(i for i, s in placed.items() if s == "test") == test_ids[3:]
+    assert manifest["policy"] == {"eval_sources": ["A"], "not_in_test": sorted(barred)}
+    assert splits.check(manifest) == []
+
+    tampered = json.loads(json.dumps(manifest))
+    next(d for d in tampered["documents"] if d["id"] == barred[0])["split"] = "test"
+    assert f"{barred[0]}: in test, but kept out of it by policy" in splits.check(tampered)
+    lock = {"test_ids": test_ids, "test_sha256": "0" * 64}
+    with pytest.raises(ValueError):
+        splits.build(records, "v", lock=lock, not_in_test=barred)
+
+    pilot = tmp_path / "pilot.json"
+    pilot.write_text(json.dumps({"seed": 7, "documents": [{"document_id": "x1"}, {"document_id": "x2"}]}))
+    review = tmp_path / "review.json"
+    review.write_text(json.dumps({"documentIds": ["x3"], "reason": "test_split"}))
+    plain_list = tmp_path / "ids.json"
+    plain_list.write_text(json.dumps(["x4"]))
+    assert [splits.read_ids(p) for p in (pilot, review, plain_list)] == [["x1", "x2"], ["x3"], ["x4"]]
+    empty = tmp_path / "empty.json"
+    empty.write_text("[]")
+    with pytest.raises(ValueError):
+        splits.read_ids(empty)
+
+
 def test_public_resumes_sampling_and_faithful_translation(tmp_path):
     roles = ["Data Science", "QA", "Artist"]
     rows = [{"id": f"r{k}", "Primary Keyword": roles[k % 3], "Position": "3 years of exp || Python || Data Scientist",
