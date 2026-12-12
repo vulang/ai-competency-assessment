@@ -91,7 +91,8 @@ public static class CvAnnotationRules
 
     /// <summary>
     /// Checks a person's label for one group: a level 1–3 needs at least one span (thesis §2.3), and
-    /// spans must lie in the text and use an indicator of the same group.
+    /// spans must lie in the text and use an indicator of the same group. Guide v3: at least one span
+    /// cites an indicator at the label's level, and none cites one above it.
     /// </summary>
     public static string? ValidateAdjudication(int level, IReadOnlyList<CvSpan> spans, int textLength, ISet<string> indicators)
     {
@@ -103,6 +104,9 @@ public static class CvAnnotationRules
             if (span.Start < 0 || span.End > textLength || span.End <= span.Start) return "invalid_span";
             if (span.Indicator == null || !indicators.Contains(span.Indicator)) return "invalid_indicator";
         }
+        var cited = spans.Select(s => IndicatorLevel(s.Indicator)).ToList();
+        if (cited.Any(c => c > level)) return "indicator_above_level";
+        if (level > 0 && !cited.Contains(level)) return "indicator_at_level_required";
         return null;
     }
 }
