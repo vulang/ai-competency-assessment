@@ -200,6 +200,9 @@ public class CvAnnotationTests(CvIntakeFixture fixture) : IClassFixture<CvIntake
         Assert.True(record.GetProperty("human_reviewed").GetBoolean());
         Assert.Equal(2, record.GetProperty("gold").GetProperty("DATA").GetProperty("level").GetInt32());
         Assert.Equal("cv-guide-v3", record.GetProperty("guideline_version").GetString());
+        var dataDecision = record.GetProperty("adjudications").EnumerateArray().Single(a => a.GetProperty("group").GetString() == "DATA");
+        Assert.Equal("role is explicit", dataDecision.GetProperty("note").GetString());
+        Assert.Equal("cv-guide-v3", dataDecision.GetProperty("guideline_version").GetString());
 
         var audit = (await admin.GetFromJsonAsync<JsonElement>($"/api/admin/cv/audit?documentId={id}")).EnumerateArray().ToList();
         Assert.Contains(audit, a => a.GetProperty("action").GetString() == "annotate" && a.GetProperty("detail").GetString()!.Contains("llm.test"));

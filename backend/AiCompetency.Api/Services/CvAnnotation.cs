@@ -174,7 +174,7 @@ public sealed class CvAnnotationService(ApplicationDbContext app, IOptions<CvOpt
         }),
         Adjudications = s.Adjudications.OrderBy(a => a.GroupCode).Select(a => new
         {
-            Group = a.GroupCode, a.Level, Spans = CvViews.Json(a.Spans), a.Reason, a.AdjudicatorId, a.UpdatedAt
+            Group = a.GroupCode, a.Level, Spans = CvViews.Json(a.Spans), a.Reason, a.Note, a.GuidelineVersion, a.AdjudicatorId, a.UpdatedAt
         }),
         s.ReviewRequested, s.State, s.HumanReviewed,
         Gold = s.State == CvAnnotationRules.StateUnannotated ? null : s.Groups.ToDictionary(g => g.Group, g => (object)new
