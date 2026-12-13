@@ -10,7 +10,7 @@ Status: **complete on 2026-12-13.** Tooling was complete on 2026-12-01, the test
 - test-set review and lock: done on 2026-12-12; the project owner confirmed all seven groups of the 56 test CVs, with AI-drafted suggestions in view, and the test set is locked (see [Test-set review and lock](#test-set-review-and-lock-2026-12-12));
 - reaching N ≥ 150 annotated human-written CVs: 394 Ready CVs are complete, and the supervisor accepted translated public profiles in place of real CVs on 2026-12-13.
 
-All four completion criteria are met: N ≥ 150 human-written CVs (394), an IAA report, a locked manifest, and a leak check in CI. Work left open is listed under [Carried forward](#carried-forward).
+All four completion criteria are met: N ≥ 150 human-written CVs (394), an IAA report, a locked manifest, and a leak check in CI. All four [hosted CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/49087608713) passed on `main` after PR #6 was merged (`bc2db5e`). Work left open is listed under [Carried forward](#carried-forward).
 
 ## Decisions
 
@@ -162,7 +162,7 @@ The page is under the Admin layout. The API also accepts the `Annotator` role, b
   - an annotation run, which answers `annotator_not_configured` because acceptance has no LLM endpoint;
   - the export, with no PII values in it.
 
-  Passed locally on 2026-12-01 with `VALIDATION_REUSE_IMAGES=1 VALIDATION_TMPFS=1`, because the Docker disk was full; the PII storage scan passed too. Hosted CI has not run on this branch yet.
+  Passed locally on 2026-12-01 with `VALIDATION_REUSE_IMAGES=1 VALIDATION_TMPFS=1`, because the Docker disk was full; the PII storage scan passed too. All four [hosted CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/49087608713) (backend, frontend, python, compose) passed on `main` for the merge of PR #6 (`bc2db5e`).
 
 ## Pilot (2026-12-05)
 
