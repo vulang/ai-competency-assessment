@@ -5,7 +5,7 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
 ## Motivation
 
 - **Purpose:** to train and evaluate models that infer, from a CV, the level (0 – no evidence, Basic, Intermediate, Advanced) of seven AI-competency groups with evidence spans, for the thesis *Nghiên cứu phương pháp học máy trong đánh giá năng lực sử dụng AI* (v8.3).
-- **Created by:** the thesis author (project owner) within the AI-CAS system. **[to fill: institution, supervisor]**
+- **Created by:** the thesis author (project owner) within the AI-CAS system, for a master's thesis in Computer Science at the Faculty of Information Technology, University of Science and Technology – The University of Danang, supervised by Assoc. Prof. Dr. Võ Trung Hùng.
 - **Funding:** **[to fill]**
 
 ## Composition
@@ -64,7 +64,7 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
   - LLM-made labels may favour LLM classifiers (mitigated by human review of the test set);
   - shortcut words: on train and validation, the vocabulary of non-AI roles (`qa`, `ui`, `react`, `scrum`, `jira`) predicts level 0 in FOUNDATION, APPLICATION and FUTURE_OF_WORK, a result of sampling by role; in DATA a few rare words (`azerbaijan`, `đức`, each in 7 CVs) point to level 1, likely small-sample noise (`eda.py`);
   - the second sample was chosen for length and AI terms and entered training and validation only, so a model may meet a different mix in test than in training;
-  - the evaluation data are not real Vietnamese student CVs:
+  - the evaluation data are not real Vietnamese student CVs (the supervisor accepted this on 2026-12-13, with the limitation stated in Chapter 3):
     - Djinni profiles are shorter and less structured than CVs;
     - they reflect the Ukrainian IT market;
     - most are machine-translated, which may smooth wording and move evidence.
