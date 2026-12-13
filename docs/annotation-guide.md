@@ -1,15 +1,15 @@
-# CV annotation guide — v3 (draft)
+# CV annotation guide — v4 (draft)
 
 Status: expert review and approval of v1 confirmed by the project owner on 2026-10-12.
 v2 (`cv-guide-v2`) added the [pilot rules](#pilot-rules), confirmed by the project owner on
 2026-12-05 after the 20-CV pilot. v3 (`cv-guide-v3`), drafted on 2026-12-06 after the v2 rerun,
 tightens those rules and adds rules for the cases the rerun left open; the project owner has not
 yet confirmed it. Agreement outside the pilot has been measured under v3 on the 254 Ready CVs not
-in it: Krippendorff's α 0.82 (95% CI 0.77–0.86) between the two LLM annotators. After that run,
-the project owner confirmed four rules that go beyond v3 (2026-12-06). A person deciding a group
-applies them, and the next version will include them (see
-[Rules confirmed after the full run](#rules-confirmed-after-the-full-run)). The expert has not
-reviewed any rule added since v1. [Versions](#versions) lists what changed.
+in it: Krippendorff's α 0.82 (95% CI 0.77–0.86) between the two LLM annotators. v4
+(`cv-guide-v4`, 2026-12-13) adds the rules the project owner confirmed after the full run and the
+second sample, and writes down the readings of v3 that the full run's decisions used (see
+[Rules from the full run and the second sample](#rules-from-the-full-run-and-the-second-sample)).
+The expert has not reviewed any rule added since v1. [Versions](#versions) lists what changed.
 
 Framework: `cv-v1`, in [the published framework seed](../data/frameworks/cv-v1.yaml).
 The seed uses JSON syntax, a subset of YAML 1.2, and is embedded directly in the
@@ -37,11 +37,14 @@ PDF or a differently normalized copy. Record the framework, guide and preprocess
   looks like a higher indicator but lacks what that level needs, such as the candidate's own
   role, cite a lower indicator it does meet.
 
-A job title, tool list, self rating, or certificate name alone is insufficient. A line in a
+A job title, tool list, self rating, or certificate name alone is insufficient; the one
+exception is an AI course under FUTURE_OF_WORK (see
+[Courses, competitions and teaching](#courses-competitions-and-teaching)). A line in a
 list of duties or responsibilities (“My main tasks are …”, “Responsibilities: …”) counts as
-the candidate's own action; judge its level by what it describes. Coursework or a certificate
-can support Basic when a concrete product and context are described. A certificate title alone
-cannot. Intermediate requires independent application with a technical choice or verification
+the candidate's own action; judge its level by what it describes. A line in a profile, summary
+or skills section counts only when it names a specific task (see
+[Readings of v3](#readings-of-v3)). Coursework or a certificate
+can support Basic when a concrete product and context are described. Intermediate requires independent application with a technical choice or verification
 and a clear personal role; see
 [what counts as a technical choice](#intermediate-what-counts-as-a-technical-choice).
 Advanced requires evidence of evaluation, design, leadership, optimization, or
@@ -173,9 +176,9 @@ The next framework revision should correct it.
 - Labelling data for a model is DATA work, not data entry. cv-v1 has no indicator for it;
   cite `DATA.1.1`.
 
-Two rules confirmed on 2026-12-06 extend this section for adjudication. They cover user research,
-marketing analytics, data pipelines and BI reports, and they narrow the software exclusion above:
-see [Rules confirmed after the full run](#rules-confirmed-after-the-full-run).
+Two rules confirmed on 2026-12-06 extend this section. They cover user research, marketing
+analytics, data pipelines and BI reports, and they narrow the software exclusion above: see
+[Rules confirmed after the full run](#rules-confirmed-after-the-full-run).
 
 ## Pilot and review
 
@@ -190,9 +193,8 @@ their levels. On the 254 Ready CVs outside the pilot, which v3 drew no rule from
 was 0.82 (95% CI 0.77–0.86), with 62 of 1,778 groups needing a person; the first 40 of them, a
 held-out batch, gave 0.84. Figures are in [Phase 4](phase-4-progress.md#full-run-2026-12-06).
 Cite the figure for the 254 CVs, not the pilot's, and state that it is agreement between two
-LLMs, not between people. The
-[rules confirmed after the full run](#rules-confirmed-after-the-full-run) come from these CVs, so
-measure the next version on CVs outside them.
+LLMs, not between people. The rules v4 adds come from the full-run CVs and the second sample, so v4 has to be measured
+on CVs outside them; agreement under v4 on those CVs is in-sample, like the pilot's.
 
 The 20 pilot CVs must stay out of the test set: the rules and examples in this guide and in the
 prompts were drawn from them. Record a one-line reason in the note field with every decision, so
@@ -212,11 +214,14 @@ version has its own prompts:
 |---|---|---|
 | `cv-guide-v1` | `rubric-v1`, `evidence-v1` | the pilot, 2026-12-05 |
 | `cv-guide-v2` | `rubric-v2`, `evidence-v2` | the rerun of the pilot CVs, 2026-12-05 |
-| `cv-guide-v3` (draft) | `rubric-v3`, `evidence-v3` | the second rerun of the pilot CVs, 2026-12-06; the default since then |
+| `cv-guide-v3` (draft) | `rubric-v3`, `evidence-v3` | the second rerun of the pilot CVs, 2026-12-06, the full run and the second sample |
+| `cv-guide-v4` (draft) | `rubric-v4`, `evidence-v4` | every Ready CV, from 2026-12-13 |
 
 The [prompts](../src/cv_analyzer/annotation/prompts.py) carry a condensed form of the level
 definitions, the rules in [Labels and evidence](#labels-and-evidence) and the
-[pilot rules](#pilot-rules) with their examples and levels. They do not carry the
+[pilot rules](#pilot-rules) and the
+[rules from the full run and the second sample](#rules-from-the-full-run-and-the-second-sample),
+with their examples and levels. They do not carry the
 [boundary examples](#boundary-examples). Each CV is sent with the framework's indicators and
 rubric. The LLMs quote evidence; the system locates each quote in the stored text, so spans keep
 the offsets this guide requires.
@@ -234,20 +239,49 @@ A person decides a group at `/admin/annotation` when:
 
 Adjacent non-zero levels take the lower one. Equal levels are kept. The label keeps both
 annotators' spans, except any that cite an indicator above its level. When deciding, apply this
-guide, with the [rules confirmed after the full run](#rules-confirmed-after-the-full-run), to the
-CV text, not to the annotators' rationales. Every level 1–3 needs at least one span with an
+guide to the CV text, not to the annotators' rationales. Every level 1–3 needs at least one span with an
 indicator of the same group at the label's level, and none above it. Use reason `correction` to
 change a label both annotators agreed on, and `test_review` when confirming the groups of a
 test-set CV. All seven groups of every test-set CV are confirmed by a person.
 
-### Rules confirmed after the full run
+## Rules from the full run and the second sample
 
 The 54 groups the full run left for a person were decided with ten rules (see
 [Phase 4](phase-4-progress.md#full-run-2026-12-06)). Six of them read v3 or follow earlier
-decisions. The other four go beyond v3, and the project owner confirmed them on 2026-12-06. A
-person deciding a group applies them from that date. They are not in v3 or its prompts, which the
-annotators used; the next guide version will include them, with new prompts. Examples are
-paraphrased from the full-run CVs, most of which the annotators saw in Vietnamese translation.
+decisions, and v4 writes them down. The other four went beyond v3; the project owner confirmed
+them on 2026-12-06, and a person deciding a group applied them from that date. After the second
+sample, the project owner confirmed three more on 2026-12-13: on self-study courses, on
+competitions, and on teaching, which follows a decision on the held-out batch. v4 includes all of
+them, and so do its prompts. Examples are paraphrased from the CVs, most of which
+the annotators saw in Vietnamese translation, unless marked synthetic.
+
+### Readings of v3
+
+- **A profile, summary or skills line counts only when it names a specific task**: what the AI
+  or data work did, or for which project. Fields, tools, tenure or “various solutions” are
+  general claims, level 0. A line in a list of duties is different: it counts as the candidate's
+  action (see [Labels and evidence](#labels-and-evidence)).
+  - “Two years of commercial experience in NLP, computer vision and recommender systems.” → 0.
+  - “I have successfully designed and implemented various machine learning-based solutions for
+    internal product development.” → 0.
+- **A duty line that names analysing data or results for a stated job is Basic**, even when it
+  names no tool or system (`DATA.1.1` or `DATA.1.3`, as in
+  [The scope of DATA](#the-scope-of-data)).
+- **Building or training models for a named target in a stated job or project is FOUNDATION 1**
+  (`FOUNDATION.1.1`), even without a method. A named method or a check is needed for 2.
+  - “Built models that predict customer default”, at a credit company. → FOUNDATION 1
+    (`FOUNDATION.1.1`).
+- **Work on or around an AI product needs the candidate's own AI-specific action.** Product,
+  design or documentation work on an ML product, or being “involved in” an AI project, is not AI
+  work on its own. The `APPLICATION.1.2` exception in
+  [The least evidence for Basic](#the-least-evidence-for-basic) still applies.
+  - A product manager of an ML app who describes only product tasks. → APPLICATION 0.
+- **A bare mention does not show AI work**: “text mining” with no task or method, or “building
+  predictive models” with no target, in a list of analysis tasks. → 0.
+- **TOOLS does not need the tool's name** when the CV shows AI used for a specific deliverable.
+  - A brand mascot the candidate made with AI. → TOOLS 1 (`TOOLS.1.1`).
+
+### Rules confirmed after the full run
 
 - **User research, customer feedback and marketing analytics** count as collecting data
   (`DATA.1.1`) when the CV describes working with the data. Competitor analysis that does not is
@@ -269,18 +303,6 @@ paraphrased from the full-run CVs, most of which the annotators saw in Vietnames
   - “Developing reports and cubes in BIDS (SSRS, SSAS), 2 years.” → DATA 1 (`DATA.1.3`).
   - Automatic labelling of videos, one of the functions of a video-analysis system the candidate
     built. → DATA 0; the system is APPLICATION evidence.
-- **Coursework counts for FUTURE_OF_WORK** when it has a concrete product, such as a project, a
-  thesis topic or labs: FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`, AI learning with specified
-  content). This is the condition [Labels and evidence](#labels-and-evidence) sets for coursework
-  in any group.
-  - “Deep-learning school, autumn 2021 (in progress): built a model that classifies fake videos”
-    and “Tweet sentiment analysis, spring 2019: the final project of the course”.
-    → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`).
-  - “My programme included many AI subjects, with a graduation thesis on detecting vehicle
-    licence plates.” → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`); the same line supports
-    FOUNDATION 1 (`FOUNDATION.1.1`).
-  - “Took several courses in data analysis and ML during my PhD.” → FUTURE_OF_WORK 0: no
-    product.
 - **CRITICAL_THINKING counts checks on the output of AI the candidate uses or tests**, such as an
   AI service, or models handed to them for validation. Evaluating a model the candidate built is
   FOUNDATION or APPLICATION evidence.
@@ -291,6 +313,46 @@ paraphrased from the full-run CVs, most of which the annotators saw in Vietnames
   - “Video classification: reached 95% recall on the positive class with inference under 20 ms”,
     for a model the candidate built. → CRITICAL_THINKING 0; it counts under FOUNDATION and
     APPLICATION.
+
+
+### Courses, competitions and teaching
+
+- **Coursework counts at Basic under FOUNDATION or APPLICATION only with a concrete product**,
+  such as a project, a thesis topic or labs. This is the condition
+  [Labels and evidence](#labels-and-evidence) sets for coursework. Coursework within a degree
+  needs a product for FUTURE_OF_WORK too (`FUTURE_OF_WORK.1.3`, AI learning with specified
+  content); confirmed 2026-12-06.
+  - “Deep-learning school, autumn 2021 (in progress): built a model that classifies fake videos”
+    and “Tweet sentiment analysis, spring 2019: the final project of the course”.
+    → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`).
+  - “My programme included many AI subjects, with a graduation thesis on detecting vehicle
+    licence plates.” → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`); the same line supports
+    FOUNDATION 1 (`FOUNDATION.1.1`).
+  - “Took several courses in data analysis and ML during my PhD.” → FUTURE_OF_WORK 0: no
+    product.
+- **Self-study AI courses count for FUTURE_OF_WORK 1 without a product** (`FUTURE_OF_WORK.1.3`);
+  confirmed 2026-12-13. A self-study course is one the candidate takes on their own initiative:
+  an online course, specialisation, nanodegree or certificate programme, or any course outside a
+  degree. Its title or description must name AI content: AI, machine learning, deep learning,
+  data science, computer vision or NLP. One line in a list of courses or certificates is enough;
+  for this group only, that is the exception to “a certificate title alone is insufficient”. For
+  any other group, a course still needs a product.
+  - “For the last 1.5 years I have been teaching myself DS/ML and completed several courses in
+    data science and web analytics, with Coursera certificates.” → FUTURE_OF_WORK 1
+    (`FUTURE_OF_WORK.1.3`).
+  - “Coursera specialization: Machine Learning & Data Analysis Specialization, Deep Learning
+    Specialization.” → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`).
+  - A course in affiliate marketing, React or motion design. → FUTURE_OF_WORK 0: not AI.
+- **AI competitions and hackathons count as AI learning: FUTURE_OF_WORK 1** (`FUTURE_OF_WORK.1.3`)
+  and no higher on that basis; confirmed 2026-12-13. This covers Kaggle competitions and
+  hackathons with a machine-learning task. The work done there can count for other groups by the
+  other rules.
+  - “Have Kaggle projects (NN, XGBoost).” → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`).
+  - “1st place at a hackathon, computer-vision track: classifying banknote images.”
+    → FUTURE_OF_WORK 1 (`FUTURE_OF_WORK.1.3`); the classifier is APPLICATION evidence too.
+- **Teaching an AI subject is FOUNDATION 1** (`FOUNDATION.1.1`), following a decision on the
+  held-out batch; confirmed 2026-12-13. It is not self-study, so it is not FUTURE_OF_WORK evidence on that basis.
+  - Teaching regression with Monte Carlo simulation. → FOUNDATION 1 (`FOUNDATION.1.1`).
 
 ## Versions
 
@@ -313,6 +375,13 @@ paraphrased from the full-run CVs, most of which the annotators saw in Vietnames
   - the `APPLICATION.1.2` exception covers that indicator only;
   - the pilot examples follow their sources and give each label its own span;
   - the pilot CVs stay out of the test set, and every decision carries a note.
-- **Next version** (not drafted yet): the four
-  [rules confirmed after the full run](#rules-confirmed-after-the-full-run), with new prompts. It
-  has to be measured on newly sampled profiles, because those rules come from the full-run CVs.
+- **v4** (draft, 2026-12-13), after the full run and the second sample:
+  - the six readings of v3 the full run's decisions used: profile lines, analysis duty lines,
+    model work for a named target, work around an AI product, bare mentions, and TOOLS without a
+    tool name;
+  - the four rules confirmed on 2026-12-06: user research and marketing analytics, pipelines and
+    BI reports, coursework with a product, and CRITICAL_THINKING;
+  - the three rules confirmed on 2026-12-13: self-study AI courses, a list of AI course titles
+    included; competitions and hackathons; and teaching an AI subject as FOUNDATION 1;
+  - new prompts `rubric-v4` and `evidence-v4`. It has to be measured on newly sampled profiles,
+    because its rules come from the full-run CVs and the second sample.

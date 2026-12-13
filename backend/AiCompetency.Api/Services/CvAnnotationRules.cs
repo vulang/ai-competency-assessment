@@ -25,7 +25,7 @@ public sealed record CvGroupResolution(string Group, int? Level, List<CvSpan> Sp
 /// </summary>
 public static class CvAnnotationRules
 {
-    public const string GuidelineVersion = "cv-guide-v3";
+    public const string GuidelineVersion = "cv-guide-v4";
     public static readonly string[] Annotators = ["A", "B"];
 
     public const string Agreed = "agreed";

@@ -160,16 +160,40 @@ def test_v3_prompts_settle_what_the_v2_rerun_left_open():
             assert rule in v3, rule
 
 
+def test_v4_prompts_add_the_rules_of_the_full_run_and_second_sample():
+    empty = {"version": "cv-v1", "groups": []}
+    for route in ("rubric", "evidence"):
+        v3 = messages(f"{route}-v3", "cv-guide-v4", empty, "CV")[0]["content"]
+        v4 = messages(f"{route}-v4", "cv-guide-v4", empty, "CV")[0]["content"]
+        assert "annotation guide cv-guide-v4" in v4
+        assert v4 != v3
+        assert v4.endswith(v3.split("\n\n")[-1])  # same route instructions as v3
+        for rule in ("profile, summary or skills section",  # profile lines
+                     "for a named target",  # model work without a method
+                     "A bare mention does not show AI work",
+                     "own AI-specific action",  # work around an AI product
+                     "does not need the tool's name",
+                     "even when the CV names no tool",  # analysis duty lines
+                     "User research, customer feedback and marketing analytics",
+                     "Data-engineering pipelines", "OLAP cube",
+                     "self-study AI course", "One line in a list of courses",
+                     "Kaggle", "Teaching an AI subject",
+                     "checks on the output of AI the candidate uses or tests",
+                     "follow these rules"):
+            assert rule in v4, rule
+        assert "{" not in v4.split("Return only")[0]  # str.format left no placeholder
+
+
 def test_profiles_from_environment():
     shared = {"CV_LLM_BASE_URL": "http://vllm:8000/v1/", "CV_LLM_MODEL": "gpt-oss-20b", "CV_LLM_API_KEY": "k"}
     profiles = load_profiles(shared)
-    assert (profiles["A"].prompt_version, profiles["B"].prompt_version) == ("rubric-v3", "evidence-v3")
+    assert (profiles["A"].prompt_version, profiles["B"].prompt_version) == ("rubric-v4", "evidence-v4")
     assert profiles["A"].base_url == "http://vllm:8000/v1" and profiles["A"].public()["endpoint_host"] == "vllm"
     assert "k" not in json.dumps(profiles["A"].public())
     assert load_profiles({}) == {}
     with pytest.raises(ValueError, match="independent"):
-        load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v3"})
-    assert load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v3", "CV_ANNOTATOR_B_MODEL": "other"})["B"].model == "other"
+        load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v4"})
+    assert load_profiles({**shared, "CV_ANNOTATOR_B_PROMPT": "rubric-v4", "CV_ANNOTATOR_B_MODEL": "other"})["B"].model == "other"
     assert load_profiles({**shared, "CV_ANNOTATOR_A_PROMPT": "rubric-v1"})["A"].prompt_version == "rubric-v1"
 
 
