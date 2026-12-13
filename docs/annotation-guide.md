@@ -1,4 +1,4 @@
-# CV annotation guide — v4 (draft)
+# CV annotation guide — v4
 
 Status: expert review and approval of v1 confirmed by the project owner on 2026-10-12.
 v2 (`cv-guide-v2`) added the [pilot rules](#pilot-rules), confirmed by the project owner on
@@ -9,6 +9,7 @@ in it: Krippendorff's α 0.82 (95% CI 0.77–0.86) between the two LLM annotator
 (`cv-guide-v4`, 2026-12-13) adds the rules the project owner confirmed after the full run and the
 second sample, and writes down the readings of v3 that the full run's decisions used (see
 [Rules from the full run and the second sample](#rules-from-the-full-run-and-the-second-sample)).
+v4 keeps every rule of v3, and the project owner confirmed it as final on 2026-12-13.
 The expert has not reviewed any rule added since v1. [Versions](#versions) lists what changed.
 
 Framework: `cv-v1`, in [the published framework seed](../data/frameworks/cv-v1.yaml).
@@ -215,7 +216,7 @@ version has its own prompts:
 | `cv-guide-v1` | `rubric-v1`, `evidence-v1` | the pilot, 2026-12-05 |
 | `cv-guide-v2` | `rubric-v2`, `evidence-v2` | the rerun of the pilot CVs, 2026-12-05 |
 | `cv-guide-v3` (draft) | `rubric-v3`, `evidence-v3` | the second rerun of the pilot CVs, 2026-12-06, the full run and the second sample |
-| `cv-guide-v4` (draft) | `rubric-v4`, `evidence-v4` | every Ready CV, from 2026-12-13 |
+| `cv-guide-v4` | `rubric-v4`, `evidence-v4` | every Ready CV, from 2026-12-13 |
 
 The [prompts](../src/cv_analyzer/annotation/prompts.py) carry a condensed form of the level
 definitions, the rules in [Labels and evidence](#labels-and-evidence) and the
@@ -375,7 +376,7 @@ the annotators saw in Vietnamese translation, unless marked synthetic.
   - the `APPLICATION.1.2` exception covers that indicator only;
   - the pilot examples follow their sources and give each label its own span;
   - the pilot CVs stay out of the test set, and every decision carries a note.
-- **v4** (draft, 2026-12-13), after the full run and the second sample:
+- **v4** (2026-12-13, confirmed as final by the project owner), after the full run and the second sample:
   - the six readings of v3 the full run's decisions used: profile lines, analysis duty lines,
     model work for a named target, work around an AI product, bare mentions, and TOOLS without a
     tool name;

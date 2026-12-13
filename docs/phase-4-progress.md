@@ -420,7 +420,7 @@ python -m cv_analyzer.research.splits build data/cv-private/cvds-v2/export-2026-
 
 None of these blocks Phase 4; they are open for the next phases or before submission.
 
-1. **Guide v4** is still marked as a draft, and its agreement figures are in-sample (see [Guide v4](#guide-v4-2026-12-13)). Annotating newly sampled profiles that gave no rule to any version would measure it, and those CVs would add training data.
+1. **Measuring guide v4.** Its agreement figures are in-sample (see [Guide v4](#guide-v4-2026-12-13)). Annotating newly sampled profiles that gave no rule to any version would measure it, and those CVs would add training data.
 2. **Drafted decisions.** Check the 11 close calls among the 54 AI-drafted decisions of the full run (see [Full run](#full-run-2026-12-06)).
 3. **Product-analytics Data Science CV.** Its DATA label was Intermediate by agreement under v1 and has been Basic since v2, and no person has reviewed it.
 4. **Labels at levels 1–3.** cvds-v2 has 379 Basic, 92 Intermediate and 8 Advanced labels. CRITICAL_THINKING has 8 above 0 and ETHICS none, so neither can be learned from these data; Chapter 3 says so, and the guide is not loosened to get them. Source D (`synthetic_llm.py`) could add examples to training only, if Phase 5 or 6 needs them; source C (job postings) remains optional.
@@ -434,4 +434,5 @@ None of these blocks Phase 4; they are open for the next phases or before submis
 - ~~**Review, lock and commit** the cvds-v1 manifest~~: done on 2026-12-12 (see [Test-set review and lock](#test-set-review-and-lock-2026-12-12)). The five labels that broke the indicator rule are fixed, `iaa.py` and `eda.py` have run on the final export, and the datasheet is filled in, except the funding and contact.
 - ~~**UI for the Annotator role**~~: not needed; only the project owner adjudicates (decided 2026-12-12).
 - ~~**Decision records**~~: since 2026-12-12 the export carries each decision's `note` and `guideline_version`. Seven pilot decisions of 2026-12-05 are still recorded under `cv-guide-v1`; they follow v3's indicator rule but were never re-saved. ~~Enforce v3's indicator rule~~: since 2026-12-12 `ValidateAdjudication` refuses a decision whose spans cite an indicator above its level (`indicator_above_level`) or none at its level (`indicator_at_level_required`). Eight decisions had broken it before then, and all were fixed. Three in the full run were re-saved: two cited an indicator above their level, and one had none at its level. Five in the test review were corrected on 2026-12-12: one cited an indicator above its level, and four had none at their level (see [Test-set review and lock](#test-set-review-and-lock-2026-12-12)).
+- ~~**Confirm guide v4**~~: the project owner confirmed it as final on 2026-12-13.
 - ~~**Commit the cvds-v2 manifest and lock**~~: committed on 2026-12-13 in `data/cv-dataset/cvds-v2/`.
