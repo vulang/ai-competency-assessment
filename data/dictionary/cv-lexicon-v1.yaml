@@ -1,0 +1,435 @@
+version: cv-lexicon-v1
+status: Draft
+framework_version: cv-v1
+guideline_version: cv-guide-v4
+notes: >-
+  Cue lists for the Tier 0 baseline (thesis §2.6), read by src/cv_analyzer/research/tier0.py, which
+  holds the rules that combine them. Built from annotation guide v4, the cv-v1 indicators and the
+  gold spans of the cvds-v2 train split; the validation and test splits were not read. Patterns are
+  Python regular expressions matched case-insensitively at word boundaries; (?-i:...) makes a part
+  case-sensitive, so that "AI" does not match the Vietnamese word "ai".
+sections:
+  # Lines here are lists or titles: they never set a level, except a course or competition line
+  # for FUTURE_OF_WORK (guide v4, "Courses, competitions and teaching").
+  list: [HEADER, SKILLS, LANGUAGES, CERTIFICATIONS, EDUCATION]
+cues:
+  action:
+    - xây dựng
+    - phát triển
+    - huấn luyện
+    - đào tạo
+    - triển khai
+    - áp dụng
+    - sử dụng
+    - tạo
+    - thiết kế
+    - thực hiện
+    - tích hợp
+    - 'tối ưu(?: hóa)?'
+    - cải thiện
+    - tăng
+    - giảm
+    - cấu hình
+    - tự động hóa
+    - phân tích
+    - thu thập
+    - làm sạch
+    - trực quan hóa
+    - chuẩn bị
+    - viết
+    - dẫn dắt
+    - quản lý
+    - chịu trách nhiệm
+    - hoàn thành
+    - nghiên cứu
+    - kiểm tra
+    - xác thực
+    - đánh giá
+    - giảng dạy
+    - làm việc
+    - (?:re)?buil[dt]\w*
+    - develop(?:ed|ing|s)?
+    - train(?:ed|ing|s)?
+    - fine-?tun\w*
+    - implement(?:ed|ing|s)?
+    - deploy(?:ed|ing|s)?
+    - appl(?:y|ied|ying)
+    - us(?:e|ed|ing)
+    - utili[sz](?:e|ed|es|ing)
+    - creat(?:e|ed|es|ing)
+    - design(?:ed|ing|s)?
+    - integrat(?:e|ed|es|ing)
+    - optimi[sz](?:e|ed|es|ing)
+    - improv(?:e|ed|es|ing)
+    - increas(?:e|ed|es|ing)
+    - reduc(?:e|ed|es|ing)
+    - automat(?:e|ed|es|ing)
+    - analy[sz](?:e|ed|es|ing)
+    - collect(?:ed|ing|s)?
+    - clean(?:ed|ing|s)?
+    - visuali[sz](?:e|ed|es|ing)
+    - prepar(?:e|ed|es|ing)
+    - wr(?:ote|ite|iting)
+    - led
+    - lead(?:ing)?
+    - manag(?:e|ed|es|ing)
+    - responsible
+    - conduct(?:ed|ing|s)?
+    - perform(?:ed|ing|s)?
+    - achiev(?:e|ed|es|ing)
+    - launch(?:ed|ing|es)?
+    - validat(?:e|ed|es|ing)
+    - evaluat(?:e|ed|es|ing)
+    - test(?:ed|ing)
+    - made
+    - work(?:ed|ing) (?:on|with)
+    - teach(?:es|ing)?
+    - taught
+  ai:
+    - machine learning
+    - deep learning
+    - học máy
+    - học sâu
+    - (?-i:AI)
+    - artificial intelligence
+    - trí tuệ nhân tạo
+    - (?-i:ML)
+    - (?-i:DL)
+    - neural networks?
+    - neural nets?
+    - mạng (?:nơ-ron|neural|nơron)
+    - (?-i:NLP)
+    - natural language (?:processing|understanding)
+    - xử lý ngôn ngữ tự nhiên
+    - computer vision
+    - thị giác máy tính
+    - object detection
+    - phát hiện đối tượng
+    - (?:image|video|semantic|instance) segmentation
+    - image classification
+    - phân loại (?:ảnh|hình ảnh|video)
+    - speech recognition
+    - nhận diện giọng nói
+    - recommend(?:ation|er) (?:systems?|engines?|models?)
+    - hệ thống (?:gợi ý|đề xuất)
+    - predictive (?:models?|modell?ing|analytics)
+    - (?:prediction|forecasting|scoring|classification|regression) models?
+    - mô hình (?:dự đoán|dự báo|chấm điểm|phân loại|hồi quy|ML|machine learning|deep learning)
+    - classifiers?
+    - sentiment analysis
+    - chat ?bots?
+    - conversational bots?
+    - voice assistants?
+    - trợ lý ảo
+    - (?-i:LLMs?)
+    - large language models?
+    - language models?
+    - mô hình ngôn ngữ
+    - generative (?:AI|models?)
+    - (?-i:GPT)(?:-?\d)?
+    - transformers?
+    - (?-i:GANs?)
+    - reinforcement learning
+  method:
+    - logistic regression
+    - linear regression
+    - hồi quy (?:tuyến tính|logistic)
+    - random forests?
+    - gradient boosting
+    - (?-i:XGB)(?:oost)?
+    - xgboost
+    - lightgbm
+    - catboost
+    - (?-i:SVM)
+    - support[- ]vector
+    - naive bayes
+    - k-?means
+    - clustering
+    - phân cụm
+    - decision trees?
+    - cây quyết định
+    - (?-i:CNNs?)
+    - convolutional
+    - (?-i:RNNs?)
+    - (?-i:LSTM)
+    - (?-i:GRU)
+    - (?-i:BERT)\w*
+    - yolo\w*
+    - resnet\w*
+    - (?-i:VGG)-?\d*
+    - inception(?:-v\d)?
+    - xception
+    - retinanet
+    - autoencoders?
+    - auto-encoders?
+    - markov
+    - monte carlo
+    - (?-i:S?ARIMA\w*)
+    - prophet
+    - holt-winters
+    - (?-i:PCA)
+    - tf-?idf
+    - word2vec
+    - fasttext
+    - transfer learning
+    - fine-?tun\w*
+    - data augmentation
+    - hyper-?parameters?
+    - siêu tham số
+    - quantization
+    - distillation
+    - ensembles?
+    - bayesian
+    - multivariate regression
+  evaluation:
+    - accuracy
+    - độ chính xác
+    - precision
+    - recall
+    - (?-i:F1)
+    - (?-i:AUC)
+    - (?-i:ROC)
+    - (?-i:WER)
+    - (?-i:RMSE)
+    - (?-i:MAPE)
+    - baselines?
+    - a/b[- ]?test\w*
+    - kiểm định
+    - xác thực (?:mô hình|kết quả)
+    - validat\w*
+    - đánh giá (?:mô hình|hiệu quả|kết quả|tác động)
+    - evaluat\w*
+    - metrics?
+    - so sánh
+    - compar\w*
+  integration:
+    - deploy\w*
+    - production
+    - triển khai (?:lên|vào|tại|thực tế)
+    - tích hợp
+    - integrat\w*
+    - (?-i:API)s?
+    - fastapi
+    - docker
+    - mlops
+    - pipelines?
+    - monitoring
+    - giám sát
+    - workflows?
+    - quy trình
+    - operationali[sz]\w*
+    - real[- ]time
+    - thời gian thực
+    - tensorrt
+    - (?-i:iOS)
+    - android
+  data_work:
+    - (?-i:SQL)
+    - (?-i:ETL|ELT)
+    - dashboards?
+    - power ?bi
+    - tableau
+    - looker
+    - qlik
+    - data studio
+    - phân tích (?:dữ liệu|số liệu|thống kê|chỉ số|kpi|nps|rfm|cohort|ltv)
+    - data analy\w*
+    - analy[sz]\w* (?:of )?(?:the )?(?:data|metrics|kpis?|results)
+    - thu thập (?:dữ liệu|thông tin|số liệu|yêu cầu)
+    - collect\w* (?:the )?data
+    - làm sạch dữ liệu
+    - data cleaning
+    - clean\w* (?:the )?data
+    - trực quan hóa
+    - visuali[sz]\w*
+    - biểu đồ
+    - charts?
+    - data pipelines?
+    - pipeline (?:dữ liệu|ETL)
+    - data warehouse
+    - (?-i:DWH)
+    - data mart
+    - (?-i:OLAP)
+    - cubes?
+    - bigquery
+    - pyspark
+    - spark
+    - hadoop
+    - pandas
+    - a/b[- ]?test\w*
+    - (?-i:NPS)
+    - (?-i:RFM)
+    - cohort
+    - (?-i:LTV)
+    - (?-i:KPIs?)
+    - khảo sát
+    - surveys?
+    - phỏng vấn (?:người dùng|khách hàng)
+    - user interviews?
+    - scrap\w*
+    - crawlers?
+    - gán nhãn dữ liệu
+    - data annotation
+    - data label\w*
+    - truy vấn
+    - quer(?:y|ies|ying)
+    - (?-i:EDA)
+    - exploratory data analysis
+    - thống kê
+    - statistic\w*
+    - báo cáo (?:phân tích|BI|tự động)
+    - reports? (?:on|of) \w+ data
+  data_quality:
+    - chất lượng dữ liệu
+    - data quality
+    - validat\w* (?:the )?data
+    - xác thực dữ liệu
+    - kiểm tra dữ liệu
+    - chuẩn hóa
+    - normali[sz]\w*
+    - standardi[sz]\w*
+    - missing values?
+    - giá trị thiếu
+    - outliers?
+    - ngoại lai
+    - de-?duplicat\w*
+    - trùng lặp
+    - imputation
+  data_advanced:
+    - leakage
+    - rò rỉ dữ liệu
+    - data governance
+    - quality checks?
+    - kiểm soát chất lượng
+  ai_tool:
+    - chat ?gpt
+    - (?-i:GPT)-?[34](?:\.5)?o?
+    - openai
+    - copilot
+    - midjourney
+    - dall-?e
+    - stable diffusion
+    - claude
+    - gemini
+    - bard
+    - form recognizer
+    - amazon forecast
+    - (?-i:LUIS)
+    - dialogflow
+    - google\.?(?:api| cloud (?:speech|vision|translate))
+    - azure (?:cognitive|openai)
+    - hugging ?face
+    - whisper
+    - (?-i:AI) (?:tools?|services?|automation)
+    - công cụ (?-i:AI)
+  prompt:
+    - prompt\w*
+  ai_check:
+    - giới hạn
+    - limitations?
+    - limits
+    - hạn chế
+    - hallucinat\w*
+    - ảo giác
+    - kiểm chứng
+    - fact-?check\w*
+    - verif\w* (?:the )?(?:output|answer|result)s?
+    - conclusions of validation
+    - validation for improving
+  ethics:
+    - ethic\w*
+    - đạo đức
+    - bias(?:es)?
+    - thiên (?:lệch|kiến)
+    - fairness
+    - công bằng
+    - privacy
+    - quyền riêng tư
+    - (?-i:GDPR)
+    - personal data
+    - dữ liệu cá nhân
+    - responsible (?-i:AI)
+    - anonymi[sz]\w*
+    - ẩn danh
+  ethics_measure:
+    - anonymi[sz]\w*
+    - ẩn danh
+    - (?-i:GDPR)
+    - data protection
+    - bảo vệ dữ liệu
+    - bias (?:checks?|testing|audits?)
+    - kiểm tra thiên lệch
+  course_topic:
+    - machine learning
+    - deep learning
+    - học máy
+    - học sâu
+    - (?-i:AI)
+    - artificial intelligence
+    - trí tuệ nhân tạo
+    - (?-i:ML|DL|DS|NLP)
+    - data scien\w*
+    - khoa học dữ liệu
+    - neural networks?
+    - mạng (?:nơ-ron|neural)
+    - computer vision
+    - natural language processing
+    - mlops
+    - deeplearning\.?ai
+  course:
+    - courses?
+    - khóa học
+    - khóa đào tạo
+    - coursera
+    - udemy
+    - edx
+    - stepik
+    - datacamp
+    - speciali[sz]ations?
+    - certificat\w*
+    - chứng chỉ
+    - certified
+    - bootcamp
+    - nanodegree
+    - micromasters
+    - school
+    - post-?graduate
+    - luận văn
+    - luận án
+    - đồ án
+    - thesis
+    - coursework
+  competition:
+    - kaggle
+    - hackathons?
+    - cuộc thi
+    - competitions?
+    - challenge
+  teaching:
+    - giảng dạy
+    - teach\w*
+    - taught
+    - teacher
+    - lecturer
+    - giảng viên
+    - hướng dẫn (?:\d+ )?sinh viên
+  scope:
+    - led
+    - lead (?:the|a|an|development|team)
+    - dẫn dắt
+    - lãnh đạo
+    - head of
+    - trưởng (?:nhóm|phòng|bộ phận)
+    - team ?lead
+    - quản lý (?:nhóm|đội|team|bộ phận)
+    - design\w* (?:the |an? )?(?:architecture|solution|system|framework)
+    - thiết kế (?:kiến trúc|giải pháp|hệ thống|framework)
+    - architect\w*
+    - strateg\w*
+    - chiến lược
+    - standardi[sz]\w*
+    - chuẩn hóa quy trình
+    - against (?:a |the )?baseline
+    - so với (?:baseline|phương án cơ sở)
+    - cost
+    - chi phí

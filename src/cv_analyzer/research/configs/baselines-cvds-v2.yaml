@@ -1,0 +1,47 @@
+# Tier 0–1 on cvds-v2 (Phase 5). Run: python -m cv_analyzer.research.baselines src/cv_analyzer/research/configs/baselines-cvds-v2.yaml
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  # CRITICAL_THINKING (5 labels above 0) and ETHICS (none) cannot be learned from cvds-v2.
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+tier0:
+  lexicon: data/dictionary/cv-lexicon-v1.yaml
+tier1:
+  models: [logreg, linear_svm, xgboost]
+  encodings: [softmax, cumulative]
+  min_support: 3
+  inner_folds: 3
+  tfidf:
+    word_ngram: [1, 2]
+    char_ngram: [3, 5]
+    min_df: [1, 2]
+    max_df: [0.5, 1.0]
+  logreg:
+    grid: {C: [0.1, 1.0, 10.0]}
+  linear_svm:
+    grid: {C: [0.01, 0.1, 1.0]}
+  xgboost:
+    fixed:
+      max_depth: 3
+      learning_rate: 0.1
+      n_estimators: 300
+      early_stopping_rounds: 20
+      subsample: 0.8
+      colsample_bytree: 0.5
+      validation_fraction: 0.2
+      max_features: 2000
+explain:
+  top_ngrams: 15
+  docs_per_group: 2
+output: data/cv-private/runs
+mlflow:
+  database: data/cv-private/mlflow.db
+  artifacts: data/cv-private/mlruns
+  experiment: tier0-1

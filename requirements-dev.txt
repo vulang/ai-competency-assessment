@@ -7,3 +7,7 @@ ruff>=0.9,<1
 PyYAML>=6,<7
 # Research only: public_resumes.py reads the Djinni parquet file.
 pyarrow>=20,<27
+# Research only: Tier 0–1 baselines and their evaluation (Phase 5).
+scikit-learn>=1.10,<1.14
+xgboost>=3.4,<4
+mlflow>=3.18,<4
