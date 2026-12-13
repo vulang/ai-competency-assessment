@@ -363,20 +363,23 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 5 — Khung đánh giá, Tầng 0 và Tầng 1
 
+**Trạng thái: Đang thực hiện từ ngày 2026-12-13.** Harness, Tầng 0, Tầng 1 và phần giải thích chạy bằng một lệnh trên manifest đã khóa của cvds-v2 (5 fold × 5 seed, nested CV); tập test khóa chưa được mở. Chi tiết: [phase-5-progress.md](phase-5-progress.md).
+
 **Liên hệ luận văn:** §1.5.1–1.5.2, §1.6, §2.6, §2.7, §2.13, §2.14, §3.4.
 
 **Mục tiêu:** Có harness đánh giá thống nhất và các đường cơ sở mạnh, minh bạch.
 
 **Công việc**
 
-- [ ] **Harness đánh giá** `research/eval/`, dùng chung cho mọi tầng:
+- [x] **Harness đánh giá** `research/eval/`, dùng chung cho mọi tầng:
   - Metric: macro-F1 (trung bình 7 nhóm, và theo nhóm/mức), QWK, MAE thứ bậc, exact match, Hamming loss, precision/recall mức 0, tỷ lệ đoán nhầm 0 → ≥ Basic, đường **coverage–accuracy**.
   - **Bootstrap CI** cho mọi metric và cho chênh lệch giữa hai mô hình; repeated stratified k-fold và nested CV theo cổng cỡ mẫu (§2.14).
   - Xuất bảng Markdown/LaTeX đúng định dạng **Bảng 3.4–3.8** và log vào MLflow.
-- [ ] **Tầng 0 — từ điển và luật** (§2.6): matcher theo từ điển có version (P1) + regex hành động/kết quả; mỗi hit gắn `section`, câu và cường độ (mạnh/yếu theo section và động từ hành động); luật suy mức có giới hạn (không gán Advanced khi thiếu dấu hiệu trách nhiệm, đánh giá hoặc dẫn dắt).
-- [ ] **Tầng 1 — TF-IDF** (§2.7): n-gram từ 1–2 và ký tự 3–5, `min_df/max_df` chọn bằng CV; mô hình Logistic Regression (L2), Linear SVM (kèm calibrated), XGBoost (giới hạn độ sâu, early stopping); so sánh **softmax 4 lớp** với **mã hóa tích lũy 3 ngưỡng** (P(y ≥ 1), P(y ≥ 2), P(y ≥ 3), có ràng buộc đơn điệu); class weight hoặc sample weight.
-- [ ] **Giải thích Tầng 1:** n-gram có trọng số cao nhất theo nhóm và SHAP cho một số CV; kiểm tra proxy (tên trường, tên công ty, định dạng).
-- [ ] **Tái lập:** cố định seed, lưu cấu hình bằng YAML/Hydra, ghi lại phiên bản thư viện (Bảng 3.1, Phụ lục F).
+  - *`research/eval/` và `research/baselines.py`: đánh giá trên 338 CV phát triển (train + validation) bằng repeated stratified group k-fold vì N = 394 thuộc khoảng 150 ≤ N < 400; tập test khóa không được đọc. Hiện xuất Bảng 3.4; Bảng 3.5–3.8 dùng cùng harness ở Phase 6–7.*
+- [x] **Tầng 0 — từ điển và luật** (§2.6): matcher theo từ điển có version (P1) + regex hành động/kết quả; mỗi hit gắn `section`, câu và cường độ (mạnh/yếu theo section và động từ hành động); luật suy mức có giới hạn (không gán Advanced khi thiếu dấu hiệu trách nhiệm, đánh giá hoặc dẫn dắt). — *Từ điển mới `cv-lexicon-v1` (`ai_tools_v1` của P1 quá nhỏ), luật theo sổ tay v4 trong `research/tier0.py`; từ điển chỉ được viết từ tập train.*
+- [x] **Tầng 1 — TF-IDF** (§2.7): n-gram từ 1–2 và ký tự 3–5, `min_df/max_df` chọn bằng CV; mô hình Logistic Regression (L2), Linear SVM (kèm calibrated), XGBoost (giới hạn độ sâu, early stopping); so sánh **softmax 4 lớp** với **mã hóa tích lũy 3 ngưỡng** (P(y ≥ 1), P(y ≥ 2), P(y ≥ 3), có ràng buộc đơn điệu); class weight hoặc sample weight. — *`research/tier1.py`; XGBoost chỉ dùng 2.000 n-gram có chi² cao nhất để nested CV đủ nhanh.*
+- [x] **Giải thích Tầng 1:** n-gram có trọng số cao nhất theo nhóm và SHAP cho một số CV; kiểm tra proxy (tên trường, tên công ty, định dạng). — *`research/explain.py`: SHAP tuyến tính tính trực tiếp; cờ proxy cho từ chủ yếu xuất hiện trong chức danh, tiêu đề mục, tên cơ sở hoặc placeholder.*
+- [x] **Tái lập:** cố định seed, lưu cấu hình bằng YAML/Hydra, ghi lại phiên bản thư viện (Bảng 3.1, Phụ lục F). — *Cấu hình YAML (không cần Hydra) trong `research/configs/`; mỗi lần chạy ghi `environment.json` (thư viện, phần cứng, commit) và một run MLflow trong `data/cv-private/`.*
 
 **Tiêu chí hoàn thành:** một lệnh chạy hết toàn bộ Tầng 0–1 trên manifest đã khóa và sinh **Bảng 3.4**; kết quả ổn định qua ≥ 5 seed.
 
