@@ -3,7 +3,7 @@
 Status: **in progress since 2026-12-13.** The harness, Tier 0, Tier 1 and their explanations run with one
 command on the locked cvds-v2 manifest, and the first run is under [First run](#first-run-2026-12-13). Both
 completion criteria are met locally: one command produces Table 3.4, and the results vary by at most 0.02
-over five seeds. Still to do: commit, CI, and the project owner's review of the decisions below.
+over five seeds. Still to do: CI on the pull request, and the project owner's review of the decisions below.
 
 ## Decisions
 
@@ -76,10 +76,10 @@ printed at the end.
 
 ## First run (2026-12-13)
 
-Run `20261213T093355Z-62ba118a` (in `data/cv-private/runs/` and MLflow experiment `tier0-1`): 338 development
-CVs, 5 folds × seeds 11, 23, 37, 41, 53; Tier 1 took 6.5 minutes on 11 Apple-silicon cores (36 GB, macOS 26.7,
-Python 3.12.11, scikit-learn 1.10.0, XGBoost 3.4.1). The code was uncommitted on top of `0f04b2b`; rerun
-after committing to get a clean commit in `environment.json`.
+Run `20261213T121810Z-62ba118a` (in `data/cv-private/runs/` and MLflow experiment `tier0-1`): 338 development
+CVs, 5 folds × seeds 11, 23, 37, 41, 53; Tier 1 took 6 minutes on 11 Apple-silicon cores (36 GB, macOS 26.7,
+Python 3.12.11, scikit-learn 1.10.0, XGBoost 3.4.1), at commit `6242a9e` with a clean tree. An earlier run of
+the same code before it was committed gave identical tables.
 
 Table 3.4 (mean ± SD over the five repeats, 95% bootstrap CI over documents):
 
