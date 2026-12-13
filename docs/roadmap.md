@@ -363,7 +363,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 5 — Khung đánh giá, Tầng 0 và Tầng 1
 
-**Trạng thái: Đang thực hiện từ ngày 2026-12-13.** Harness, Tầng 0, Tầng 1 và phần giải thích chạy bằng một lệnh trên manifest đã khóa của cvds-v2 (5 fold × 5 seed, nested CV); tập test khóa chưa được mở. Chi tiết: [phase-5-progress.md](phase-5-progress.md).
+**Trạng thái: Hoàn thành ngày 2026-12-13.** Harness, Tầng 0, Tầng 1 và phần giải thích chạy bằng một lệnh trên manifest đã khóa của cvds-v2 (5 fold × 5 seed, nested CV) và sinh Bảng 3.4; độ lệch chuẩn qua 5 seed không vượt quá 0,02, và tập test khóa chưa được mở. Tầng 0 đạt macro-F1 0,55 trên năm nhóm học được và QWK 0,51; Tầng 1 tốt nhất (Logistic Regression, mã hóa tích lũy) đạt 0,50 và 0,38 nhưng gán nhầm bằng chứng ít hơn (6% so với 10%). Chủ dự án chấp nhận các quyết định của phase và §3.4 trong luận văn v8.5. Cả bốn job [CI trên GitHub](https://github.com/vulang/ai-competency-assessment/actions/runs/49126145084) đều đạt cho commit `e13779d` của PR #8. Chi tiết: [phase-5-progress.md](phase-5-progress.md).
 
 **Liên hệ luận văn:** §1.5.1–1.5.2, §1.6, §2.6, §2.7, §2.13, §2.14, §3.4.
 
