@@ -5,8 +5,8 @@
 <p class="alert alert-success" role="status" *ngIf="success()">{{ success() }}</p>
 <div class="card p-3 mb-3">
   <label for="version" class="form-label">Version</label>
-  <select id="version" class="form-select" [value]="framework()?.version ?? ''" (change)="select($any($event.target).value)">
-    <option *ngFor="let v of versions()" [value]="v.version">{{ v.version }} — {{ v.status }}{{ v.isActive ? ' (active)' : '' }}</option>
+  <select id="version" class="form-select" (change)="select($any($event.target).value)">
+    <option *ngFor="let v of versions()" [value]="v.version" [selected]="v.version === framework()?.version">{{ v.version }} — {{ v.status }}{{ v.isActive ? ' (active)' : '' }}</option>
   </select>
   <p class="small text-muted mt-2 mb-0" *ngIf="framework()">{{ framework()?.source }}</p>
 </div>

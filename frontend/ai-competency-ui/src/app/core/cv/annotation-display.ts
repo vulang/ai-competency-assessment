@@ -26,6 +26,8 @@ export const ANNOTATION_ERRORS: Record<string, string> = {
   spans_need_level: 'Level 0 cannot have evidence spans; remove them or choose a level.',
   invalid_span: 'A span is outside the text.',
   invalid_indicator: 'Choose an indicator of this group for every span.',
+  indicator_above_level: 'A span cites an indicator above the chosen level; raise the level or change the indicator.',
+  indicator_at_level_required: 'At least one span must cite an indicator at the chosen level.',
   invalid_level: 'Choose a level from 0 to 3.',
   no_active_framework: 'No CV framework is active.',
   invalid_source: 'Only sources A, B and D are annotated.',

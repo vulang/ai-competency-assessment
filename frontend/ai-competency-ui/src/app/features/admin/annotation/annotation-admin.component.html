@@ -118,15 +118,15 @@
         <div class="row g-2 align-items-end">
             <div class="col-md-4">
                 <label class="form-label" for="purpose">Purpose of access</label>
-                <select id="purpose" class="form-select" [value]="purpose()" (change)="purpose.set($any($event.target).value)">
-                    <option *ngFor="let p of purposes" [value]="p.code">{{ p.label }}</option>
+                <select id="purpose" class="form-select" (change)="purpose.set($any($event.target).value)">
+                    <option *ngFor="let p of purposes" [value]="p.code" [selected]="p.code === purpose()">{{ p.label }}</option>
                 </select>
             </div>
             <div class="col-md-3">
                 <label class="form-label" for="state">State</label>
-                <select id="state" class="form-select" [value]="stateFilter()" (change)="stateFilter.set($any($event.target).value)">
-                    <option value="">All</option>
-                    <option *ngFor="let s of states" [value]="s">{{ stateText[s] }}</option>
+                <select id="state" class="form-select" (change)="stateFilter.set($any($event.target).value)">
+                    <option value="" [selected]="!stateFilter()">All</option>
+                    <option *ngFor="let s of states" [value]="s" [selected]="s === stateFilter()">{{ stateText[s] }}</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -200,8 +200,8 @@
                 <div class="small mb-2" *ngIf="label(d, 'b', g.code) as b"><strong>B:</strong> {{ b.rationale }} <span class="text-danger">{{ b.issues.join(', ') }}</span></div>
 
                 <label class="form-label small" for="level">Level</label>
-                <select id="level" class="form-select form-select-sm mb-2" [value]="draftLevel()" (change)="draftLevel.set(+$any($event.target).value)">
-                    <option *ngFor="let l of levels; let i = index" [value]="i">{{ l }}</option>
+                <select id="level" class="form-select form-select-sm mb-2" (change)="draftLevel.set(+$any($event.target).value)">
+                    <option *ngFor="let l of levels; let i = index" [value]="i" [selected]="i === draftLevel()">{{ l }}</option>
                 </select>
 
                 <ng-container *ngIf="draftLevel() > 0">
@@ -210,16 +210,16 @@
                     <div class="border rounded p-2 mb-2 small" *ngFor="let span of draftSpans(); let i = index">
                         <div class="mb-1">“{{ quote(span) }}” <span class="text-muted">[{{ span.start }}–{{ span.end }}]</span></div>
                         <div class="d-flex gap-2">
-                            <select class="form-select form-select-sm" [value]="span.indicator ?? ''" (change)="setSpanIndicator(i, $any($event.target).value)">
-                                <option value="" disabled>Indicator…</option>
-                                <option *ngFor="let ind of g.indicators" [value]="ind.code">{{ ind.code }} – {{ ind.textEn }}</option>
+                            <select class="form-select form-select-sm" (change)="setSpanIndicator(i, $any($event.target).value)">
+                                <option value="" disabled [selected]="!span.indicator">Indicator…</option>
+                                <option *ngFor="let ind of g.indicators" [value]="ind.code" [selected]="ind.code === span.indicator">{{ ind.code }} – {{ ind.textEn }}</option>
                             </select>
                             <button class="btn btn-sm btn-outline-danger" (click)="removeSpan(i)">Remove</button>
                         </div>
                     </div>
                     <div class="d-flex gap-2 mb-2" *ngIf="selection() as sel">
-                        <select class="form-select form-select-sm" [value]="draftIndicator()" (change)="draftIndicator.set($any($event.target).value)">
-                            <option *ngFor="let ind of g.indicators" [value]="ind.code">{{ ind.code }} – {{ ind.textEn }}</option>
+                        <select class="form-select form-select-sm" (change)="draftIndicator.set($any($event.target).value)">
+                            <option *ngFor="let ind of g.indicators" [value]="ind.code" [selected]="ind.code === draftIndicator()">{{ ind.code }} – {{ ind.textEn }}</option>
                         </select>
                         <button class="btn btn-sm btn-outline-success text-nowrap" (click)="addSelection()">Add selection</button>
                     </div>

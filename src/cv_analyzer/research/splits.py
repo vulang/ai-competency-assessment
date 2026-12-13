@@ -10,6 +10,9 @@ build  Reads the annotation export and writes a dataset snapshot: manifest.json 
            postings) to pretrain, and synthetic CVs (D) never to evaluation. Without real CVs, use
            --eval-sources A,B so human-written public resumes form the evaluation sets. A group is
            placed by a seeded hash, so a document keeps its split when the export grows.
+         - Documents named with --not-in-test (development data, such as the pilot CVs whose
+           decisions became the guide's rules and the prompts' examples) never go to test: their
+           group goes to validation or train instead. The manifest records them.
          - Once a test lock exists, the test set is exactly the locked documents (minus any later
            withdrawn); new documents never enter it, and B/C/D near-duplicates of evaluation
            documents are excluded.
@@ -18,15 +21,16 @@ build  Reads the annotation export and writes a dataset snapshot: manifest.json 
 lock   Freezes the test set of a snapshot into test.lock.json; refused while a test CV lacks
        human review. Open the test set once, for the final evaluation.
 check  Verifies a manifest without the text, as CI does: evaluation splits hold only the evaluation
-       sources recorded in the manifest, no pseudonym, origin or near-duplicate cluster spans two splits, the test set matches its lock, and
-       every test CV was reviewed by a person. Exits 1 on any violation.
+       sources recorded in the manifest, no document kept out of test is in it, no pseudonym, origin or
+       near-duplicate cluster spans two splits, the test set matches its lock, and every test CV was
+       reviewed by a person. Exits 1 on any violation.
 
 Manifests and locks hold no CV text and may be committed (data/cv-dataset/); the split JSONL files
 hold text and stay in data/cv-private/.
 
 Usage:
   python -m cv_analyzer.research.splits build EXPORT.jsonl --out DIR [--version cvds-v1] [--eval-sources A,B]
-         [--lock LOCK]
+         [--not-in-test IDS.json ...] [--lock LOCK]
   python -m cv_analyzer.research.splits lock DIR
   python -m cv_analyzer.research.splits check DIR/manifest.json [--lock LOCK]
 """
@@ -155,15 +159,28 @@ def lock_digest(entries: list[tuple[str, str]]) -> str:
     return hashlib.sha256("\n".join(f"{i}:{h}" for i, h in sorted(entries)).encode()).hexdigest()
 
 
+def read_ids(path: Path) -> list[str]:
+    """Document IDs from a JSON file: a list of IDs, {"documentIds": [...]} or {"documents": [{"document_id": ...}]}."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        data = data.get("documentIds") or [d["document_id"] for d in data.get("documents", [])]
+    if not data or not all(isinstance(i, str) and i for i in data):
+        raise ValueError(f"{path}: no document IDs")
+    return data
+
+
 def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 0.2, val_ratio: float = 0.1,
           jaccard: float = 0.8, cosine: float = 0.9, lock: dict | None = None,
-          eval_sources=DEFAULT_EVAL_SOURCES) -> tuple[dict, dict[str, list[dict]]]:
+          eval_sources=DEFAULT_EVAL_SOURCES, not_in_test=()) -> tuple[dict, dict[str, list[dict]]]:
     eval_sources = sorted(set(eval_sources))
+    not_in_test = set(not_in_test)
     if "C" in eval_sources or "D" in eval_sources:
         raise ValueError("job postings (C) and synthetic CVs (D) cannot be evaluation sources")
     if lock and lock.get("eval_sources") and sorted(lock["eval_sources"]) != eval_sources:
         raise ValueError(f"the lock was made with evaluation sources {lock['eval_sources']}")
     locked = set(lock["test_ids"]) if lock else set()
+    if locked & not_in_test:
+        raise ValueError(f"the lock holds {len(locked & not_in_test)} documents that must stay out of test")
     texts = {r["id"]: r["text"] for r in records if r.get("text")}
     duplicates = near_duplicates(texts, jaccard, cosine, seed)
     groups = _Groups()
@@ -180,15 +197,16 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
 
     documents, excluded, splits = [], [], defaultdict(list)
     for root, group in sorted(members.items()):
-        if locked & {r["id"] for r in group}:
+        ids = {r["id"] for r in group}
+        if locked & ids:
             split = "test"
         elif not any(evaluable(r, eval_sources) for r in group):
             split = "train"
         else:
             u = _unit(seed, root)
-            if u < test_ratio and not lock:
+            if u < test_ratio and not lock and not not_in_test & ids:
                 split = "test"
-            elif u < test_ratio:  # test is locked: what would have been test is spread over val/train
+            elif u < test_ratio:  # test is locked or barred: what would have been test is spread over val/train
                 split = "val" if _unit(seed + 1, root) < val_ratio / (1 - test_ratio) else "train"
             else:
                 split = "val" if u < test_ratio + val_ratio else "train"
@@ -226,7 +244,7 @@ def build(records: list[dict], version: str, seed: int = 7, test_ratio: float = 
         "framework_versions": sorted({r.get("framework_version") for r in records if r.get("framework_version")}),
         "guideline_versions": sorted({r.get("guideline_version") for r in records if r.get("guideline_version")}),
         "preprocessing_versions": sorted({r.get("preprocessing_version") for r in records if r.get("preprocessing_version")}),
-        "policy": {"eval_sources": eval_sources},
+        "policy": {"eval_sources": eval_sources, **({"not_in_test": sorted(not_in_test)} if not_in_test else {})},
         "parameters": {"seed": seed, "test_ratio": test_ratio, "val_ratio": val_ratio, "jaccard": jaccard,
                        "cosine": cosine, "shingle": SHINGLE, "permutations": PERMUTATIONS, "bands": BANDS},
         "lock": {"test_sha256": lock["test_sha256"], "withdrawn": withdrawn} if lock else None,
@@ -248,7 +266,10 @@ def check(manifest: dict, lock: dict | None = None) -> list[str]:
         problems.append(f"evaluation sources {eval_sources} include C or D")
     if lock and lock.get("eval_sources") and sorted(lock["eval_sources"]) != sorted(eval_sources):
         problems.append(f"evaluation sources {eval_sources} differ from the lock's {lock['eval_sources']}")
+    not_in_test = set((manifest.get("policy") or {}).get("not_in_test") or [])
     for d in documents:
+        if d["split"] == "test" and d["id"] in not_in_test:
+            problems.append(f"{d['id']}: in test, but kept out of it by policy")
         if d["split"] in EVALUATION and not evaluable(d, eval_sources):
             problems.append(f"{d['id']}: source {d['source']} in {d['split']}")
         if d["split"] == "pretrain" and d["source"] != "C":
@@ -311,6 +332,8 @@ def main() -> None:
     b.add_argument("--cosine", type=float, default=0.9)
     b.add_argument("--eval-sources", default="A",
                    help="sources allowed in validation and test, e.g. A,B when there are no real CVs (default A)")
+    b.add_argument("--not-in-test", type=Path, nargs="+", default=[], metavar="IDS",
+                   help="JSON files of document IDs that must stay out of test, such as pilot-20.json")
     b.add_argument("--lock", type=Path, help="an existing test.lock.json; the test set stays exactly as locked")
     lk = commands.add_parser("lock")
     lk.add_argument("snapshot", type=Path)
@@ -323,8 +346,9 @@ def main() -> None:
         lock = json.loads(args.lock.read_text()) if args.lock else None
         sources = [s.strip() for s in args.eval_sources.split(",") if s.strip()]
         try:
+            not_in_test = [i for path in args.not_in_test for i in read_ids(path)]
             manifest, splits = build(load(args.export), args.version, args.seed, args.test_ratio, args.val_ratio,
-                                     args.jaccard, args.cosine, lock, sources)
+                                     args.jaccard, args.cosine, lock, sources, not_in_test)
         except ValueError as exc:
             sys.exit(str(exc))
         manifest["export_sha256"] = file_sha256(args.export)

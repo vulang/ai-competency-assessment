@@ -9,8 +9,9 @@ sample     Downloads the dataset's parquet file once, pinned to the current revi
            keeps profiles by primary keyword (role) quota. Within a role, up to --ai-share of the
            profiles mention AI, so levels 1-3 are not too rare; the rest are drawn without looking at
            AI terms. Profiles are ranked by a seeded hash of their ID, so the same seed and revision
-           always draw the same profiles. Needs pyarrow (requirements-dev.txt); set HF_TOKEN if the
-           download is rate-limited.
+           always draw the same profiles. --exclude skips the profiles of earlier samples, and
+           --min-chars keeps only longer profiles, for a second sample that adds evidence-rich profiles.
+           Needs pyarrow (requirements-dev.txt); set HF_TOKEN if the download is rate-limited.
 translate  For each sampled profile, de-identifies the text with the analysis pipeline, then keeps it
            in English (--english-share of the profiles, chosen by seeded hash) or has an LLM translate
            it into Vietnamese without adding or dropping content. Each profile becomes one DOCX,
@@ -26,6 +27,7 @@ CV_TRANSLATE_API_KEY, falling back to CV_LLM_*. Use a model other than the two a
 
 Usage:
   python -m cv_analyzer.research.public_resumes sample --out DIR [--seed 13] [--quota "Data Science=60,..."]
+         [--ai-share 0.5] [--min-chars 400] [--exclude EARLIER/sample.jsonl ...]
   python -m cv_analyzer.research.public_resumes translate --out DIR [--english-share 0.3] [--limit N]
          [--upload http://localhost:5080 --token TOKEN]
 """
@@ -348,6 +350,9 @@ def main() -> None:
     s.add_argument("--seed", type=int, default=13)
     s.add_argument("--quota", help='role=count pairs, e.g. "Data Science=60,QA=10"; default: DEFAULT_QUOTA')
     s.add_argument("--ai-share", type=float, default=0.5)
+    s.add_argument("--min-chars", type=int, default=400, help="shortest profile text to draw")
+    s.add_argument("--exclude", type=Path, action="append", default=[],
+                   help="sample.jsonl of an earlier sample; its profiles are not drawn again")
     s.add_argument("--parquet", type=Path, help=f"a local copy of {PARQUET} at the current revision, instead of downloading")
     t = commands.add_parser("translate")
     t.add_argument("--out", type=Path, required=True)
@@ -361,11 +366,15 @@ def main() -> None:
         revision = httpx.get(f"https://huggingface.co/api/datasets/{DATASET}", timeout=60).raise_for_status().json()["sha"]
         path = args.parquet or download(args.out / "cache", revision)
         quota = _quota(args.quota)
-        chosen, shortfall = sample(candidates_from_parquet(path, quota), quota, args.seed, args.ai_share)
+        drawn = {json.loads(line)["id"] for earlier in args.exclude for line in open(earlier, encoding="utf-8")
+                 if line.strip()}
+        candidates = [c for c in candidates_from_parquet(path, quota, min_chars=args.min_chars) if c["id"] not in drawn]
+        chosen, shortfall = sample(candidates, quota, args.seed, args.ai_share)
         flags = {c["id"]: c["_ai_mention"] for c in chosen}
         rows = [dict(row, _ai_mention=flags[row["id"]]) for row in rows_by_id(path, [c["id"] for c in chosen])]
         meta = {**DATASET_INFO, "dataset_revision": revision, "parquet_sha256": file_sha256(path), "seed": args.seed,
-                "ai_share": args.ai_share, "quota": quota, "selected": len(rows), "shortfall": shortfall}
+                "ai_share": args.ai_share, "min_chars": args.min_chars,
+                "excluded": len(drawn), "quota": quota, "selected": len(rows), "shortfall": shortfall}
         (args.out / "sample.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         with open(args.out / "sample.jsonl", "w", encoding="utf-8") as handle:
             for row in rows:
