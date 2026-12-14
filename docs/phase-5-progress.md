@@ -1,9 +1,11 @@
 # Phase 5 — Evaluation harness, Tier 0 and Tier 1
 
-Status: **in progress since 2026-12-13.** The harness, Tier 0, Tier 1 and their explanations run with one
-command on the locked cvds-v2 manifest, and the first run is under [First run](#first-run-2026-12-13). Both
-completion criteria are met locally: one command produces Table 3.4, and the results vary by at most 0.02
-over five seeds. Still to do: CI on the pull request, and the project owner's review of the decisions below.
+Status: **complete on 2026-12-13.** The harness, Tier 0, Tier 1 and their explanations run with one command on
+the locked cvds-v2 manifest, and the run is under [First run](#first-run-2026-12-13). Both completion criteria
+are met: one command produces Table 3.4, and the results vary by at most 0.02 over five seeds. The project
+owner accepted the decisions below and thesis §3.4 in v8.5 on 2026-12-13. All four
+[CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/49126145084) passed for commit
+`e13779d` of PR #8.
 
 ## Decisions
 
@@ -64,6 +66,10 @@ over five seeds. Still to do: CI on the pull request, and the project owner's re
 - `requirements-dev.txt`: scikit-learn, xgboost and mlflow, for research only.
 - Tests: `tests/test_cv_baselines.py` (metrics against scikit-learn, conventions, folds, hash check, Tier 0
   guide examples, Tier 1 encodings for every model, proxy flags).
+- Thesis v8.5 (`docs/Luanvan_v8_5_CV_Test_SongSong.docx`): §3.4 reports this run, Table 3.4 with both encodings
+  of each model, learnable macro-F1 next to the seven-group figure, Tier 0's partly in-sample score and the
+  validation-split comparison, the explanations and proxy checks. §2.7 and the §2.13 metric list match what was
+  run.
 
 ## How to run
 
@@ -124,13 +130,19 @@ What it shows:
 - **English vs Vietnamese, first vs second sample:** Tier 0 does better on English CVs (learnable macro-F1
   0.61 vs 0.54) and on the first sample; Tier 1 is level across samples. Details are in the run's details.md.
 
-## Open
+## Carried forward
+
+None of these blocks Phase 5; they are open for the next phases or before submission.
 
 1. **Tier 0 rules.** The lexicon is a first version. Changing it after seeing development-set results would
    make Tier 0's cross-validated score optimistic; a new version must be measured on CVs it was not written
    from, such as newly sampled profiles (Phase 4, carried forward item 1).
-2. **Thesis §3.4 text.** Report learnable macro-F1 next to the seven-group figure, and say that Tier 0's
-   cross-validated score is partly in-sample.
-3. **Test set.** It stays closed until all tiers are ready for the final comparison (Phase 6–7).
-4. **TOOLS and CRITICAL_THINKING** cannot be learned by Tier 1 from 10 and 5 labels. Source D
+2. **Test set.** It stays closed until all tiers are ready for the final comparison (Phase 6–7).
+3. **TOOLS and CRITICAL_THINKING** cannot be learned by Tier 1 from 10 and 5 labels. Source D
    (`synthetic_llm.py`, training only) could add examples if Phase 6 needs them.
+
+### Closed
+
+- ~~**Thesis §3.4**~~: written in v8.5 and accepted by the project owner on 2026-12-13, with the seven-row
+  Table 3.4 and Logistic Regression with the cumulative encoding as Tier 1's representative in the overall
+  comparison (§3.8).
