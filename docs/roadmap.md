@@ -387,6 +387,8 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 6 — Tầng 2 (Transformer) và Tầng 3 (LLM)
 
+**Trạng thái: Đang thực hiện (bắt đầu ngày 2026-12-14).** Tầng 3 đã xong: DeepSeek V4.1 Flash (bản 1017) qua OpenRouter đã chạy trên 338 CV phát triển ngày 2026-12-16 và cho Bảng 3.6. Bước tiếp theo là Tầng 2. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
+
 **Liên hệ luận văn:** §1.5.3, §1.5.6–1.5.7, §2.8, §2.9, §2.14, §3.5, §3.6, Phụ lục E, F.
 
 **Công việc — Tầng 2**
@@ -546,7 +548,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 ### 8.2. Quyết định cần chốt với giảng viên hướng dẫn
 
 1. **Công cụ gán nhãn:** Label Studio (khuyến nghị, nhanh) hay xây trong hệ thống? — *Đã chốt ngày 2026-12-01: hai LLM gán nhãn độc lập, người phân xử trên màn nội bộ; endpoint LLM cấu hình được (tương thích OpenAI).*
-2. **Nhà cung cấp LLM cho Tầng 3:** API thương mại (OpenAI…) hay tự host (gpt-oss qua vLLM)? Quyết định này ảnh hưởng chi phí, độ ổn định và rủi ro dữ liệu.
+2. **Nhà cung cấp LLM cho Tầng 3:** API thương mại (OpenAI…) hay tự host (gpt-oss qua vLLM)? Quyết định này ảnh hưởng chi phí, độ ổn định và rủi ro dữ liệu. — *Đã chốt ngày 2026-12-14: API thương mại của một nhà cung cấp thứ ba, không phải Google, Alibaba (Qwen) hay OpenAI, vì các nhà cung cấp này đã gán nhãn hoặc dịch dữ liệu; mô hình là DeepSeek V4.1 Flash (bản 2026-10-17) qua OpenRouter, cố định một nhà cung cấp (DeepInfra fp8). Tầng 2 huấn luyện trên PC RTX 5070 Ti.*
 3. **Mã IRT/CAT/BKT:** giữ sau feature flag (khuyến nghị) hay gỡ khỏi codebase? — *Phase 2: giữ sau `Features:AdaptiveTesting` (mặc định tắt).*
 4. **Câu hỏi tự luận/tình huống trong đề thực nghiệm:** loại khỏi phân tích CTT hay chấm bằng rubric? Luận văn hiện chỉ mô tả CTT cho câu khách quan. — *Đã chốt: chỉ dùng câu khách quan cho đề thực nghiệm và CTT (chủ dự án xác nhận giảng viên đồng ý ngày 2026-11-04).*
 5. **Quy tắc ánh xạ % đúng → mức B/I/A cho trắc nghiệm** và **ngưỡng Δ cho trạng thái "nhất quán"**: cần chuyên gia xác định trước khi thu dữ liệu. — *Quy tắc trắc nghiệm đã chốt: `tl-v1` (50/80, tối thiểu 5 câu/nhóm). Ngưỡng Δ còn mở, thuộc Phase 9.*
