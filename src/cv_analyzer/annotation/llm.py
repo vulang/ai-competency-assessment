@@ -33,6 +33,8 @@ class AnnotatorProfile:
     seed: int | None = 7
     json_mode: bool = True
     timeout_seconds: float = 120.0
+    max_tokens: int | None = None
+    extra_body: dict | None = None
 
     def public(self) -> dict:
         """What is recorded with an annotation; never the key."""
@@ -68,12 +70,19 @@ def load_profiles(env=None) -> dict[str, AnnotatorProfile]:
 
 
 def complete(profile: AnnotatorProfile, messages: list[dict]) -> tuple[str, dict]:
-    """The assistant reply and token usage. Errors carry the status only: a body may echo the request."""
+    """The assistant reply and token usage. Errors carry the status only: a body may echo the request.
+
+    A router such as OpenRouter names the provider that served the call; it is added to the usage as
+    `provider`.
+    """
     payload = {"model": profile.model, "messages": messages, "temperature": profile.temperature}
     if profile.seed is not None:
         payload["seed"] = profile.seed
+    if profile.max_tokens is not None:
+        payload["max_tokens"] = profile.max_tokens
     if profile.json_mode:
         payload["response_format"] = {"type": "json_object"}
+    payload.update(profile.extra_body or {})
     headers = {"Authorization": f"Bearer {profile.api_key}"} if profile.api_key else {}
     try:
         response = httpx.post(f"{profile.base_url}/chat/completions", json=payload, headers=headers,
@@ -87,4 +96,7 @@ def complete(profile: AnnotatorProfile, messages: list[dict]) -> tuple[str, dict
         content = body["choices"][0]["message"]["content"] or ""
     except (ValueError, KeyError, IndexError, TypeError):
         raise LlmUnavailable("malformed response") from None
-    return content, body.get("usage") or {}
+    usage = body.get("usage") or {}
+    if isinstance(body.get("provider"), str):
+        usage = {**usage, "provider": body["provider"]}
+    return content, usage

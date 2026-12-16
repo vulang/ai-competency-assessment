@@ -1,0 +1,48 @@
+# Tier 3 on cvds-v2 (Phase 6). Run: CV_TIER3_API_KEY=... python -m cv_analyzer.research.tier3 src/cv_analyzer/research/configs/tier3-cvds-v2.yaml
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+framework: data/frameworks/cv-v1.yaml
+evaluation:
+  # Few-shot examples come from the training folds of the first Phase 5 repeat.
+  folds: 5
+  seeds: [11]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+tier0:
+  lexicon: data/dictionary/cv-lexicon-v1.yaml
+tier3:
+  # A vendor that neither annotated nor translated the dataset (not Google/Gemini, Alibaba/Qwen or
+  # OpenAI/gpt-4.1): DeepSeek V4.1 Flash, the dated 2026-10-17 snapshot, through OpenRouter.
+  # The key (an OpenRouter key) comes from CV_TIER3_API_KEY.
+  base_url: https://openrouter.ai/api/v1
+  model: deepseek/deepseek-v4.1-flash-1017
+  temperature: 0.2
+  seed: 7
+  json_mode: true
+  # Reasoning tokens count as output; a low limit would cut the JSON off.
+  max_tokens: 16000
+  # One provider and precision for every call, without fallback, so all results come from one deployment.
+  # Reasoning is capped at 8,000 tokens: in the spot-check, 4 of 60 replies spent all 16,000 on reasoning
+  # and came back empty.
+  extra_body:
+    provider: {order: [deepinfra/fp8], allow_fallbacks: false}
+    reasoning: {max_tokens: 8000}
+  timeout_seconds: 180
+  repeats: 3
+  modes: [zero_shot, few_shot]
+  shots: 3
+  shot_max_chars: 2000
+  workers: 8
+  # USD per million tokens (OpenRouter, DeepInfra fp8, 2026-12-14); used only when replies do not
+  # report their cost.
+  price_per_million: {input: 0.098, output: 0.294}
+  cache: data/cv-private/tier3-cache
+output: data/cv-private/runs
+mlflow:
+  database: data/cv-private/mlflow.db
+  artifacts: data/cv-private/mlruns
+  experiment: tier3
