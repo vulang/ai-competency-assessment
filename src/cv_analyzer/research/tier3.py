@@ -349,11 +349,6 @@ def _profile(config: dict) -> AnnotatorProfile:
                             timeout_seconds=float(t3.get("timeout_seconds", 180)))
 
 
-def _subset(dev: DevSet, keep: np.ndarray) -> DevSet:
-    return DevSet(dev.version, dev.manifest_sha256, [dev.records[i] for i in keep], dev.labels[keep],
-                  dev.groups[keep], dev.splits[keep])
-
-
 def run(config: dict, dev: DevSet, framework: dict, client: CachedClient, limit: int | None = None,
         log=print) -> tuple[dict, dict]:
     """Label the development CVs in every mode and repeat; return the evaluated result and the outcomes."""
@@ -370,7 +365,7 @@ def run(config: dict, dev: DevSet, framework: dict, client: CachedClient, limit:
     if "few_shot" in t3["modes"]:
         sent += [r for f in set(fold_of[keep]) for r in examples_of[f]]
     refuse_unsafe(sent)
-    dev_used = _subset(dev, keep)
+    dev_used = dev.subset(keep)
     tasks = [(mode, r, i) for mode in t3["modes"] for r in range(t3["repeats"]) for i in keep]
 
     def task(item):

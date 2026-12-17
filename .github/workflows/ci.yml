@@ -43,6 +43,8 @@ jobs:
       # Tesseract with Vietnamese data for the OCR path; DejaVu renders the synthetic PDF fixtures.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng fonts-dejavu-core
       - run: pip install -r requirements-dev.txt
+      # Tier 2 tests use tiny random models on the CPU build of PyTorch.
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements-tier2.txt
       - run: ruff check src/ml_service src/question-generator src/cv_analyzer scripts/export-framework-appendices.py scripts/smoke-stack.py
       - run: python scripts/export-framework-appendices.py --check
       - run: pytest -q

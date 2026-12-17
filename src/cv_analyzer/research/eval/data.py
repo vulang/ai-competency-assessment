@@ -32,6 +32,10 @@ class DevSet:
     def ids(self) -> list[str]:
         return [r["id"] for r in self.records]
 
+    def subset(self, keep: np.ndarray) -> "DevSet":
+        return DevSet(self.version, self.manifest_sha256, [self.records[i] for i in keep], self.labels[keep],
+                      self.groups[keep], self.splits[keep])
+
 
 def load_dev(manifest_path: Path, splits_dir: Path) -> DevSet:
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
