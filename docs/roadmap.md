@@ -387,7 +387,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 6 — Tầng 2 (Transformer) và Tầng 3 (LLM)
 
-**Trạng thái: Đang thực hiện (bắt đầu ngày 2026-12-14).** Tầng 3 đã xong: DeepSeek V4.1 Flash (bản 1017) qua OpenRouter đã chạy trên 338 CV phát triển ngày 2026-12-16 và cho Bảng 3.6. Bước tiếp theo là Tầng 2. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
+**Trạng thái: Đang thực hiện (bắt đầu ngày 2026-12-14).** Tầng 3 đã xong: DeepSeek V4.1 Flash (bản 1017) qua OpenRouter đã chạy trên 338 CV phát triển ngày 2026-12-16 và cho Bảng 3.6. Mã Tầng 2 đã viết và kiểm thử (chạy thử XLM-R trên 60 CV); bước tiếp theo là chạy đầy đủ trên PC RTX 5070 Ti, sau khi có quyền truy cập PhoBERT trên Hugging Face. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
 
 **Liên hệ luận văn:** §1.5.3, §1.5.6–1.5.7, §2.8, §2.9, §2.14, §3.5, §3.6, Phụ lục E, F.
 

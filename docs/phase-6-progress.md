@@ -1,7 +1,7 @@
 # Phase 6 — Tier 2 (Transformer) and Tier 3 (LLM)
 
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
-2026-12-16 and gives Table 3.6. Tier 2 is next.
+2026-12-16 and gives Table 3.6. The Tier 2 runner is written and tested; its full run is next, on the PC.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -38,17 +38,43 @@ Proposed here, for the owner to accept:
 - **Tier 2 hyperparameters are fixed in advance**, not searched: nested CV of 25 fine-tunes per configuration
   would cost too much. Early stopping uses a group-held-out part of each training fold. The values are
   recorded in the configuration and in MLflow.
-- **Encoders.** The main encoder is `vinai/phobert-base-v2`, which has the PhoBERT-base architecture and more
-  pre-training data than `vinai/phobert-base`. `xlm-roberta-base` is the comparison, because 97 of the 338 CVs
-  are in English. PhoBERT needs word-segmented input. The pipeline already uses underthesea
+- **Encoders.** The main encoder is `vinai/phobert-base`, as in the roadmap and thesis §2.8, pinned to revision
+  `ce23bbd` (confirmed by the owner on 2026-12-17). `vinai/phobert-base-v2` has more pre-training data, but its
+  model page now gives the licence as AGPL-3.0, which would bind the Phase 7 service; `vinai/phobert-base` is
+  MIT. Both PhoBERT repositories are gated on Hugging Face: the terms must be accepted on the model page and the
+  machine logged in. BamiBERT (`Qualcomm-AI-Research/BamiBERT`, 2,048-token context, no word segmentation) was
+  considered and not used: it is a 2026 preprint, and its Qualcomm Responsible AI Licence lists employment and
+  education as high-risk uses that Qualcomm advises against.
+  `FacebookAI/xlm-roberta-base` (MIT, revision `e73636d`) is the comparison, because 97 of the 338 CVs are in
+  English. PhoBERT needs word-segmented input. The pipeline already uses underthesea
   (`word_tokenize`), so Tier 2 uses it too instead of VnCoreNLP's RDRSegmenter, which needs Java. This is an
   approximation of PhoBERT's pre-training segmentation, and the thesis will say so.
-- **Long text.** Each section is encoded in windows of at most 256 tokens for PhoBERT and 512 for XLM-R; the
-  window vectors of a CV are pooled. The median CV has 1,554 characters and the longest 4,663, so a CV has
-  a few windows. The ablation is section windows against the head of the text.
+- **Long text.** Each section is encoded in windows of at most 256 tokens for PhoBERT and 512 for XLM-R, and the
+  first-token vectors of a CV's windows are averaged. With XLM-R a CV has 3 section windows at the median and
+  7 at most; keeping only the first 512 tokens would cut 35% of the CVs, and the first 256 tokens 65%. The
+  ablations are section windows against consecutive windows over the whole text (thesis §2.8's sliding
+  window) and against the head of the text.
 - **Ordinal head.** Seven CORAL heads (one weight vector and three ordered biases per group) are rank-consistent
   by construction. A 4-class softmax head is the nominal ablation. No `coral-pytorch` dependency: the head
   is a few lines.
+- **Rare levels, as in Tier 1.** A threshold with fewer than 3 training examples on either side is not learned
+  and outputs the share of positives; for the softmax head such a level joins the level below.
+- **Training.** AdamW, learning rate 2e-5 for the encoder and 1e-3 for the heads, weight decay 0.01, 10%
+  warm-up then linear decay, 8 CVs per step, at most 20 epochs, bf16 on the GPU. A forward pass holds at most
+  16,384 padded tokens: a step whose CVs have more is split and the gradients of the parts are summed, which
+  gives the same update and keeps a batch of long CVs within 16 GB. Early stopping watches the
+  loss on a stopping part (one of 7 group folds of the training fold) and keeps the best epoch after 4
+  epochs without improvement. The frozen-encoder ablation trains the heads only, at 3e-3 for up to 60
+  epochs. The learning curve trains the main configuration on 25, 50 and 75% of each training fold (whole
+  group folds), seed 11 only.
+- **Explanations.** Integrated Gradients on the input embeddings of the main configuration's seed-11 fold
+  models, for the test CV with the highest gold level of each learnable group in each fold. The target is the
+  group's expected level, the baseline puts the padding embedding at every content token, and attributions
+  are summed per word. The target can jump sharply along the path from the baseline, so the number of steps
+  starts at 32 and doubles (up to 512) until the attributions add up to the change in the target within 5%;
+  each example records its steps and remaining gap, and one still outside 5% at 512 steps is marked
+  `complete: false` and is not shown as an explanation. It is implemented directly (about 30 lines, with a
+  completeness test) instead of through Captum, which would add a dependency for one function.
 - **Imbalance.** The first pass uses per-threshold class weights, with "without class weights" as the
   ablation (thesis §3.5 asks for augmentation *or* class weights). Augmentation with source D synthetic CVs
   is left out unless the first results ask for it. It needs new annotated synthetic CVs.
@@ -91,6 +117,20 @@ Proposed here, for the owner to accept:
   so their requests do not change.
 - `research/baselines.py`: `details()` takes a title, and leaves out the parameters section when no model has
   tuned parameters.
+- `research/tier2.py`: section, sliding and head-of-text windows, the encoder with CORAL or softmax heads, class
+  weights, training with early stopping, Integrated Gradients, the run over variants × folds with resume,
+  Table 3.5, the training and learning-curve report, and a draft model card for the best configuration.
+- `research/configs/tier2-cvds-v2.yaml`: encoders, fixed hyperparameters, the seven Table 3.5 configurations and
+  the learning curve.
+- `research/eval/data.py`: `DevSet.subset()`, used by Tier 2 and Tier 3.
+- `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
+  the Tier 2 tests run there.
+- `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
+  on `sys.path`, where its `profile` package hides the standard module that torch needs through `cProfile`,
+  so the Tier 2 tests failed whenever they ran after the ml_service tests.
+- Tests: `tests/test_cv_tier2.py` covers the windows, both heads and their rare-level rules, the loss, a
+  fine-tune that learns a toy signal and repeats exactly, a run that predicts every CV once per fold and
+  resumes without retraining, Integrated Gradients completeness, and word merging.
 - Tests: `tests/test_cv_tier3.py` covers few-shot selection, quote checks and hallucination counts, repair
   and invalid cells, retries and the cache, refusal of unsafe CVs and annotator models before anything is
   sent, no CV shown as its own example, the operations figures, a seed per repeat, reported cost and provider,
@@ -194,6 +234,26 @@ Mean ± SD over the 3 runs, 95% bootstrap interval over documents. Chi phí/CV i
   averages over the levels present, so a resample that drops the few Advanced cells also drops a level that the
   models mostly miss. This is the Phase 5 method; the thesis should say so where it reports the intervals.
 
+## Tier 2 smoke test (2026-12-16)
+
+XLM-R on the first 60 development CVs, 2 folds, seed 11, 2 epochs, on this Mac's GPU (MPS): the CORAL model with
+section windows, a softmax model on the head of the text, and the 50% learning-curve point. The run wrote every
+output (table, details, model card, explanations, MLflow), and `--resume` finished it after a stop without
+retraining the four folds already done. Its scores mean nothing at 2 epochs on 30 training CVs.
+
+- With XLM-R a CV has 3 section windows at the median and 7 at most; none passes `max_windows`.
+- A fold of the CORAL model took 100 s here (the first one also downloaded XLM-R); the head-of-text model,
+  with one window per CV, 12–18 s.
+- The first attempt ran out of GPU memory at the fifth fold: the MPS driver kept the memory of earlier folds.
+  Each fold now frees it, and records the GPU memory it used.
+- On MPS, which runs XLM-R in fp32, a fold used about 40 GB. That led to the 16,384-token limit per forward
+  pass, so that a batch of long CVs also fits the PC's 16 GB in bf16.
+- With 8 steps (the smoke configuration), most Integrated Gradients examples did not add up to the change in
+  the target. A check on XLM-R showed the gradient agrees with finite differences, but the target jumps within
+  a few hundredths of the path, which a coarse grid misses; hence the doubling of steps. In that check, with
+  output weights scaled up 20× to make the target sharper, the gap only fell from 0.0073 at 32 steps to
+  0.0048 at 512 (for a change of 0.0063), so some examples may stay incomplete; the full run will show how many.
+
 ## Plan
 
 Tier 3:
@@ -209,14 +269,17 @@ Tier 3:
 
 Tier 2:
 
-- [ ] `research/tier2.py`: word segmentation, section windows, shared encoder, seven CORAL heads (softmax
+- [x] `research/tier2.py`: word segmentation, section windows, shared encoder, seven CORAL heads (softmax
   ablation), class weights, early stopping, same folds as Phase 5 with a fold hash; writes predictions in
   the format of `baselines.py`.
-- [ ] Configurations: PhoBERT-base-v2 main, XLM-R-base, ablations (softmax, head-of-text, no class weights,
-  frozen encoder); learning curve at 25/50/75/100% of each training fold (one seed).
-- [ ] Integrated Gradients (Captum) for a few CVs per group; attention is not used as an explanation.
-- [ ] MLflow: checkpoint, seed, learning rate, batch size, epochs, early-stopping rule; model card (Appendix G).
-- [ ] Smoke test on this Mac with a tiny random model; full runs on the PC.
+- [x] Configurations: PhoBERT-base main, XLM-R-base, ablations (softmax, head-of-text, sliding window, no class
+  weights, frozen encoder); learning curve at 25/50/75/100% of each training fold (one seed).
+- [x] Integrated Gradients for a few CVs per group; attention is not used as an explanation.
+- [x] MLflow: checkpoint, seed, learning rate, batch size, epochs, early-stopping rule; draft model card.
+- [x] Tests with a tiny random model; smoke test on this Mac with XLM-R on real CVs.
+- [ ] Smoke test with PhoBERT (needs Hugging Face access).
+- [ ] Full run on the PC; Table 3.5.
+- [ ] Model card text for Appendix G.
 
 Both:
 
@@ -224,17 +287,29 @@ Both:
   same manifest, documents and folds; compute Table 3.5 and paired bootstrap differences between tiers.
 - [ ] Thesis §3.5, §3.6, Appendix E, F (environment table), G.
 
-## Setting up the PC for Tier 2
+## Running Tier 2 on the PC
 
-This can start before the code is ready:
-
-1. Install Python 3.12 and create a virtual environment in a clone of the repository.
+1. Install Python 3.12 and create a virtual environment in a clone of the repository, on branch
+   `phase-6-tier2-tier3`.
 2. Install PyTorch built for CUDA 12.8 or later. The RTX 5070 Ti (Blackwell, sm_120) needs it, and older
    wheels do not run on it: `pip install torch --index-url https://download.pytorch.org/whl/cu128`.
-3. `pip install -r requirements-dev.txt`. `transformers` and `captum` will be added there with Tier 2.
-4. Copy `data/cv-private/cvds-v2/` (train and validation JSONL) from the Mac. It holds the CV text of
+3. `pip install -r requirements-dev.txt -r requirements-tier2.txt`.
+4. Accept the terms on https://huggingface.co/vinai/phobert-base with a Hugging Face account, then
+   `hf auth login` with a read token. The token stays in the user's Hugging Face cache, never in the repository.
+5. Copy `data/cv-private/cvds-v2/` (train and validation JSONL) from the Mac. It holds the CV text of
    de-identified public resumes: keep it outside any synced or shared folder.
-5. Download the encoders once: `vinai/phobert-base-v2` and `xlm-roberta-base`.
+6. Stop the Qwen4 server (it needs the same video memory), then run:
+
+```bash
+PYTHONPATH=src python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-cvds-v2.yaml
+# If it stops, continue the same run; finished folds are kept:
+PYTHONPATH=src python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-cvds-v2.yaml \
+  --resume data/cv-private/runs/<run>
+```
+
+7. Copy the run directory (`data/cv-private/runs/<run>`) back to the Mac.
+
+The run trains 7 configurations × 25 folds plus 15 learning-curve folds: 190 fine-tunes.
 
 ## Open
 
