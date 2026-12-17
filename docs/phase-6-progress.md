@@ -289,27 +289,212 @@ Both:
 
 ## Running Tier 2 on the PC
 
-1. Install Python 3.12 and create a virtual environment in a clone of the repository, on branch
-   `phase-6-tier2-tier3`.
-2. Install PyTorch built for CUDA 12.8 or later. The RTX 5070 Ti (Blackwell, sm_120) needs it, and older
-   wheels do not run on it: `pip install torch --index-url https://download.pytorch.org/whl/cu128`.
-3. `pip install -r requirements-dev.txt -r requirements-tier2.txt`.
-4. Accept the terms on https://huggingface.co/vinai/phobert-base with a Hugging Face account, then
-   `hf auth login` with a read token. The token stays in the user's Hugging Face cache, never in the repository.
-5. Copy `data/cv-private/cvds-v2/` (train and validation JSONL) from the Mac. It holds the CV text of
-   de-identified public resumes: keep it outside any synced or shared folder.
-6. Stop the Qwen4 server (it needs the same video memory), then run:
+The PC is the Ubuntu machine with the RTX 5070 Ti (16 GB) that serves annotator B, reached from the Mac at
+`100.122.134.62`. Below, `<user>` is the login on the PC and `~/ai-competency-assessment` is the
+clone there. Commands marked **Mac** run in the repository on the Mac; all others run on the PC.
+
+### 1. Get the code onto the PC
+
+The branch `phase-6-tier2-tier3` must be on GitHub first. **Mac:**
 
 ```bash
-PYTHONPATH=src python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-cvds-v2.yaml
-# If it stops, continue the same run; finished folds are kept:
-PYTHONPATH=src python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-cvds-v2.yaml \
-  --resume data/cv-private/runs/<run>
+git push -u origin phase-6-tier2-tier3
 ```
 
-7. Copy the run directory (`data/cv-private/runs/<run>`) back to the Mac.
+On the PC, clone the repository the first time, or update an existing clone:
 
-The run trains 7 configurations × 25 folds plus 15 learning-curve folds: 190 fine-tunes.
+```bash
+git clone https://github.com/vulang/ai-competency-assessment.git ~/ai-competency-assessment
+cd ~/ai-competency-assessment
+git fetch origin && git switch phase-6-tier2-tier3 && git pull --ff-only
+```
+
+Do not change files in this clone while the run is going: `--resume` refuses a configuration that differs
+from the one the run started with.
+
+### 2. Python environment
+
+The code is tested on Python 3.12, as in CI. Ubuntu 26.04 ships a newer Python, so create the environment
+with `uv`, which downloads 3.12:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh     # once; open a new shell afterwards
+cd ~/ai-competency-assessment
+uv venv .venv --python 3.12
+source .venv/bin/activate
+```
+
+Install PyTorch built for CUDA 12.8 or later **first**. The RTX 5070 Ti (Blackwell, sm_120) needs it, and the
+default wheels do not run on it. Then install the rest:
+
+```bash
+uv pip install torch --index-url https://download.pytorch.org/whl/cu128
+uv pip install -r requirements-dev.txt -r requirements-tier2.txt
+```
+
+Check that PyTorch sees the card and can compute on it in bf16:
+
+```bash
+nvidia-smi       # the driver must report CUDA 12.8 or later
+python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0)); x = torch.randn(256, 256, device='cuda', dtype=torch.bfloat16); print((x @ x).float().abs().mean().item())"
+```
+
+Expect `NVIDIA GeForce RTX 5070 Ti`, capability `(12, 0)` and a number, not an error such as
+`no kernel image is available for execution on the device` (that means a wheel without sm_120).
+
+### 3. Hugging Face access to PhoBERT
+
+1. On https://huggingface.co/vinai/phobert-base, log in and accept the terms (approval is automatic).
+2. Create a **read** token at https://huggingface.co/settings/tokens and log in on the PC:
+
+   ```bash
+   hf auth login        # paste the token; answer "n" to adding it as a git credential
+   hf auth whoami
+   ```
+
+   The token is stored in `~/.cache/huggingface/`, never in the repository.
+3. Download both encoders at the pinned revisions, which also proves the access works:
+
+   ```bash
+   hf download vinai/phobert-base --revision ce23bbd954438fd5299906435183a8f9c93d009a
+   hf download FacebookAI/xlm-roberta-base --revision e73636d4f797dec63c3081bb6ed5c7b0bb3f2089 \
+     --include "*.json" "*.model" "*.safetensors"
+   ```
+
+   A `403` or `GatedRepoError` for PhoBERT means the terms are not accepted for the account behind the token.
+
+### 4. Copy the development CVs
+
+The run reads only `train.jsonl` and `val.jsonl`. **Never copy `test.jsonl`**: the test set stays locked on the
+Mac. The files hold the text of de-identified public resumes; keep them out of synced or shared folders.
+**Mac:**
+
+```bash
+ssh <user>@100.122.134.62 'mkdir -p ~/ai-competency-assessment/data/cv-private/cvds-v2 && chmod 700 ~/ai-competency-assessment/data/cv-private'
+rsync -av data/cv-private/cvds-v2/train.jsonl data/cv-private/cvds-v2/val.jsonl \
+  <user>@100.122.134.62:~/ai-competency-assessment/data/cv-private/cvds-v2/
+```
+
+The manifest (`data/cv-dataset/cvds-v2/manifest.json`) and the Tier 0 lexicon are in git. The loader checks
+every CV against the manifest's text hash and stops if one is missing or differs.
+
+### 5. Free the GPU
+
+The Qwen4 server for annotator B uses most of the 16 GB. Stop it, and keep other GPU programs closed for the
+whole run:
+
+```bash
+tmux attach -t llm      # then Ctrl-C to stop llama-server, and Ctrl-B D to leave tmux
+nvidia-smi              # no llama-server process; memory in use should be well under 1 GB
+```
+
+Restart it afterwards with the command in the annotator notes, if it is still needed.
+
+### 6. Smoke test (about 10 minutes)
+
+A short run on 60 CVs checks PhoBERT, word segmentation, XLM-R, the learning curve and the explanations
+before the long run. It writes to `/tmp/tier2-smoke`, apart from the real runs:
+
+```bash
+cd ~/ai-competency-assessment && source .venv/bin/activate
+python - <<'PY'
+import yaml
+c = yaml.safe_load(open("src/cv_analyzer/research/configs/tier2-cvds-v2.yaml", encoding="utf-8"))
+c["evaluation"].update(folds=2, seeds=[11], bootstrap=50)
+t = c["tier2"]
+t["training"]["epochs"] = 2
+t["variants"] = {k: t["variants"][k] for k in ("phobert-coral", "xlmr-coral", "phobert-coral-50")}
+t["table_3_5"] = ["phobert-coral", "xlmr-coral"]
+t["learning_curve"] = ["phobert-coral-50", "phobert-coral"]
+c["explain"].update(steps=8, max_steps=16, top_words=5)
+c["output"] = "/tmp/tier2-smoke/runs"
+c["mlflow"] = {"database": "/tmp/tier2-smoke/mlflow.db", "artifacts": "/tmp/tier2-smoke/mlruns",
+               "experiment": "tier2-smoke"}
+yaml.safe_dump(c, open("/tmp/tier2-smoke.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+PY
+mkdir -p /tmp/tier2-smoke
+PYTHONPATH=src python -m cv_analyzer.research.tier2 /tmp/tier2-smoke.yaml --limit 60
+```
+
+It passes when it ends with a Table 3.5 and `Run: /tmp/tier2-smoke/runs/<run>`. Scores after 2 epochs on 60
+CVs mean nothing. Check the per-fold lines: `GPU memory` should stay below about 14 GB. Use `--limit 60` or
+more: with fewer CVs the early-stopping split fails with `n_splits=7 cannot be greater than the number of
+members in each class`.
+
+### 7. Full run
+
+Run it inside `tmux`, so it survives a closed SSH session, and keep the machine from sleeping:
+
+```bash
+tmux new -s tier2
+cd ~/ai-competency-assessment && source .venv/bin/activate
+export PYTHONPATH=src PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+systemd-inhibit --what=sleep:idle --why="Tier 2 training" \
+  python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-cvds-v2.yaml \
+  2>&1 | tee -a ~/tier2-$(date +%Y%m%d-%H%M).log
+```
+
+If `systemd-inhibit` asks for a password or is refused over SSH, drop the `systemd-inhibit ... \` part and
+switch off automatic suspend in Settings → Power instead. Leave tmux with `Ctrl-B D`; return with
+`tmux attach -t tier2`. The run directory is `data/cv-private/runs/<run>`, where `<run>` is a UTC time stamp
+and a short id, for example `20261217T090104Z-44cb2f20`; find it with `ls -t data/cv-private/runs | head -1`.
+
+It trains 7 configurations × 25 folds plus 15 learning-curve folds: **190 fine-tunes**. Each prints one line,
+for example:
+
+```
+phobert-coral seed 11 fold 0: 9 epochs (best 5), 412 s, GPU memory 9.8 GB
+```
+
+The first five folds of `phobert-coral` (seed 11) also compute the Integrated Gradients explanations, so they
+take longer than the rest. The PC smoke test (2026-12-17) suggests 1–4 minutes per fold, so roughly 6–10 hours; the first folds give the real figure. To check
+progress and estimate the time left, from a second shell:
+
+```bash
+cd ~/ai-competency-assessment && RUN=data/cv-private/runs/$(ls -t data/cv-private/runs | head -1)
+python - "$RUN" <<'PY'
+import json, sys
+from pathlib import Path
+done = [json.loads(p.read_text())["seconds"] for p in Path(sys.argv[1], "folds").rglob("*.json")]
+mean = sum(done) / max(len(done), 1)
+print(f"{len(done)}/190 folds, {mean / 60:.1f} min per fold, about {(190 - len(done)) * mean / 3600:.1f} h left")
+PY
+watch -n 10 nvidia-smi     # GPU use and memory
+```
+
+### 8. If it stops
+
+Each finished fold is saved under `folds/` in the run directory. After a crash, a reboot or `Ctrl-C`, continue
+the same run; finished folds are skipped:
+
+```bash
+PYTHONPATH=src PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+  python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-cvds-v2.yaml \
+  --resume data/cv-private/runs/<run> 2>&1 | tee -a ~/tier2-resume.log
+```
+
+- `... differs from data/cv-private/runs/<run>/config.yaml`: the configuration in the clone changed since the
+  run started. Restore it (`git status`, `git diff`); do not edit the copy in the run directory.
+- `CUDA out of memory`: check with `nvidia-smi` that nothing else holds GPU memory, then resume. If it
+  happens again on the same fold, stop and send the log: lowering `max_tokens` changes the configuration and
+  needs a new run.
+- `... holds other documents than fold ...`: the CV files differ from the ones the run started with. Copy
+  `train.jsonl` and `val.jsonl` again from the Mac.
+
+### 9. Copy the results back
+
+When the run ends it prints `Run: data/cv-private/runs/<run>` after Table 3.5, and the run directory holds
+`table-3-5.md`, `details.md`, `model-card.md`, `results.json`, `predictions.jsonl`, `explanations.json`,
+`environment.json`, `config.yaml` and `folds/`. **Mac:**
+
+```bash
+rsync -av <user>@100.122.134.62:~/ai-competency-assessment/data/cv-private/runs/<run> data/cv-private/runs/
+scp <user>@100.122.134.62:'~/tier2-*.log' data/cv-private/runs/<run>/
+```
+
+The run's MLflow entry stays in `data/cv-private/mlflow.db` on the PC; the run directory holds the same
+files. Afterwards, restart the Qwen4 server if needed, and delete `/tmp/tier2-smoke` and the CV files on the PC
+(`rm -r ~/ai-competency-assessment/data/cv-private/cvds-v2`) once the results are checked.
 
 ## Open
 
