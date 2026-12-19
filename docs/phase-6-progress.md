@@ -1,7 +1,8 @@
 # Phase 6 — Tier 2 (Transformer) and Tier 3 (LLM)
 
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
-2026-12-16 and gives Table 3.6. The Tier 2 runner is written and tested; its full run is next, on the PC.
+2026-12-16 and gives Table 3.6. The first full Tier 2 run on the PC (2026-12-17) exposed a defect in the
+runner (output biases started at zero); it is fixed, and the full run is to be repeated on the PC.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -254,6 +255,46 @@ retraining the four folds already done. Its scores mean nothing at 2 epochs on 3
   output weights scaled up 20× to make the target sharper, the gap only fell from 0.0073 at 32 steps to
   0.0048 at 512 (for a change of 0.0063), so some examples may stay incomplete; the full run will show how many.
 
+## Tier 2 first full run (2026-12-17): output biases started at zero
+
+Run `20261217T142143Z-3b171c94` on the PC (RTX 5070 Ti, torch 2.11.0+cu128, transformers 5.27.1, commit
+`0fce2f8`, clean tree): 190 fine-tunes in 1 hour 48 minutes, at most 9 GB of GPU memory, the Phase 5 folds
+(same fold hash). **Its scores are not used for Table 3.5**: the output biases started at zero, a defect of
+the runner, not a property of the models.
+
+| Configuration | Macro-F1 learnable | QWK | MAE | Basic F1 |
+|---|---|---|---|---|
+| PhoBERT + section pooling (main) | 0.39 | 0.28 | 0.29 | 0.11 |
+| Best Tier 2 configuration on each column | 0.43 | 0.30 | 0.19 | 0.27 |
+| Tier 0 (same run) | 0.55 | 0.51 | 0.14 | 0.49 |
+
+- **The defect.** The CORAL thresholds of a group share one score and differ only by their biases. The biases
+  started at 0 and were trained at the head learning rate of 0.001, which moves them by about 0.2 over a
+  fine-tune; in a DATA head they ended at −0.01 and −0.11, where the training prior is about −1.5 and −3.4.
+  The thresholds stayed almost equal, so a cell with evidence was predicted Intermediate: of the 348 Basic
+  cells the main model predicted 44 as Basic and 165 as Intermediate, and it predicted Intermediate 338 times
+  for 76 gold cells. Every CORAL configuration shows it, with or without class weights, and with the frozen
+  encoder; the softmax head less so (Basic F1 0.27).
+- **The check.** On frozen XLM-R features, with the same folds, learning rate and number of steps, a CORAL head
+  whose biases start at zero scores learnable macro-F1 0.32, QWK 0.21, MAE 0.54 and Basic F1 0.13; with
+  biases that start at the training log-odds it scores 0.51, 0.35, 0.16 and 0.53, level with Tier 1, without
+  fine-tuning the encoder.
+- **The fix.** The output biases now start at the prior of the fitting part: the log-odds of each threshold
+  for CORAL, the log share of each level for softmax (`Model.start_at`, tested). This is a correction, not
+  tuning: the fixed hyperparameters, class weights and configurations do not change, and the thesis reports
+  this run as the one that exposed the defect.
+- **Open risk for the rerun.** On this Mac, the fixed runner with a frozen XLM-R encoder on 160 CVs (2 folds,
+  about 70 fitting CVs each, head learning rate 0.003, 30 epochs) did not reach the head-only check: with
+  class weights it predicted evidence in 36% of level-0 cells, without them it predicted nothing above 0 and
+  was still improving at the last epoch. The head-only check standardised the features, which the runner
+  does not, so a head on raw encoder features learns more slowly. The rerun on all 338 CVs, with fine-tuning,
+  will show whether this matters; it is not a reason to change the fixed settings before that.
+- **What the run shows that does not depend on the defect.** Early stopping ended before the last epoch in 248
+  of 250 trainings. CRITICAL_THINKING (5 labels above 0) and TOOLS (10) are not learned by any configuration;
+  Tier 0 finds TOOLS with its lexicon. 21 of the 25 Integrated Gradients examples are complete; their top
+  words mix AI terms ("Machine Learning") with job titles and punctuation ("Senior", ".", "-"), the role
+  shortcut that Tier 1 also shows.
+
 ## Plan
 
 Tier 3:
@@ -277,8 +318,9 @@ Tier 2:
 - [x] Integrated Gradients for a few CVs per group; attention is not used as an explanation.
 - [x] MLflow: checkpoint, seed, learning rate, batch size, epochs, early-stopping rule; draft model card.
 - [x] Tests with a tiny random model; smoke test on this Mac with XLM-R on real CVs.
-- [ ] Smoke test with PhoBERT (needs Hugging Face access).
-- [ ] Full run on the PC; Table 3.5.
+- [x] Smoke test with PhoBERT on the PC.
+- [x] First full run on the PC; it exposed the zero-bias defect, now fixed.
+- [ ] Full run on the PC with the fix; Table 3.5.
 - [ ] Model card text for Appendix G.
 
 Both:
