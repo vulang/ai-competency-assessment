@@ -150,6 +150,14 @@ class Model(torch.nn.Module):
             return self.shared(pooled)[:, :, None] + self.biases
         return self.linear(pooled).view(documents, len(GROUPS), LEVELS)
 
+    def start_at(self, prior: np.ndarray) -> "Model":
+        """Set the output biases to the training prior. The head learning rate moves a bias by only a few tenths
+        over a fine-tune, so biases that start at zero leave the CORAL thresholds of a group almost equal."""
+        with torch.no_grad():
+            bias = self.biases if self.head == "coral" else self.linear.bias
+            bias.copy_(torch.tensor(prior, dtype=bias.dtype).reshape(bias.shape))
+        return self
+
 
 class Head:
     """What the seven heads learn, their class weights and their fixed outputs, from the fitting labels."""
@@ -162,6 +170,8 @@ class Head:
             negatives = n - positives
             self.learned = np.minimum(positives, negatives) >= min_support
             self.share = positives / n
+            share = np.clip(self.share, 0.5 / n, 1 - 0.5 / n)
+            self.prior = np.log(share / (1 - share))
             self.weights = (np.stack([n / (2 * np.maximum(negatives, 1)), n / (2 * np.maximum(positives, 1))])
                             if weighted else np.ones((2, len(GROUPS), THRESHOLDS)))
         else:
@@ -171,6 +181,7 @@ class Head:
                 counts[rare, level - 1] += counts[rare, level]
                 counts[rare, level] = 0
             self.learned = counts > 0
+            self.prior = np.where(self.learned, np.log(np.maximum(counts, 1) / n), 0.0)
             present = self.learned.sum(1, keepdims=True)
             self.weights = (np.where(self.learned, n / (present * np.maximum(counts, 1)), 0.0)
                             if weighted else self.learned.astype(float))
@@ -407,7 +418,7 @@ def run_task(encoder: Encoder, docs: list, dev: DevSet, train: np.ndarray, test:
     fit, stop = split_training(dev, train, cfg, seed)
     seed_everything(seed)
     head = Head(cfg["head"], dev.labels[fit], cfg["min_support"], cfg["class_weights"]).tensors(device)
-    model = Model(encoder.build(), cfg["head"], cfg["dropout"]).to(device)
+    model = Model(encoder.build(), cfg["head"], cfg["dropout"]).start_at(head.prior).to(device)
     pad = encoder.special[2]
     training = fine_tune(model, head, docs, head.targets(dev.labels), fit, stop, cfg, pad, device, seed)
     logits = predict_logits(model, docs, test, cfg["max_tokens"], pad, device).cpu().numpy()

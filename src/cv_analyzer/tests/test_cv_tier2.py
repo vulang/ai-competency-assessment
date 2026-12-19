@@ -125,6 +125,21 @@ def test_softmax_head_merges_rare_levels_like_tier1():
     assert (head.predict(np.zeros((1, len(GROUPS), 4)))[0][0, GROUPS.index("ETHICS")] == 0)
 
 
+@pytest.mark.parametrize("kind", ["coral", "softmax"])
+def test_outputs_start_at_the_training_prior(kind):
+    Y = np.zeros((40, len(GROUPS)), dtype=int)
+    Y[:12, DATA], Y[12:16, DATA] = 1, 2
+    head = tier2.Head(kind, Y, min_support=3, weighted=True)
+    model = tier2.Model(tiny_encoder().build(), kind, 0.0).start_at(head.prior)
+    with torch.no_grad():
+        (model.shared if kind == "coral" else model.linear).weight.zero_()
+        ids, mask, owner = tier2.collate([[[0, 5, 2]]], 1, "cpu")
+        logits = model(ids, mask, owner, 1).numpy()
+    expected = [24 / 40, 12 / 40, 4 / 40, 0.0]
+    assert head.proba(logits)[0, DATA] == pytest.approx(expected, abs=1e-6)
+    assert head.predict(logits)[0][0, DATA] == 0
+
+
 def test_loss_ignores_fixed_thresholds():
     Y = np.zeros((10, len(GROUPS)), dtype=int)
     Y[:5, DATA] = 1
