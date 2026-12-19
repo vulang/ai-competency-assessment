@@ -3,7 +3,7 @@
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
-of the tiers is done (2026-12-19). Left: the model card text and the thesis sections.
+of the tiers and the model card (Appendix G.1) are done (2026-12-19). Left: the thesis sections.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -457,7 +457,7 @@ Tier 2:
 - [x] Smoke test with PhoBERT on the PC.
 - [x] First full run on the PC; it exposed the zero-bias defect, now fixed.
 - [x] Full run on the PC with the fix; Table 3.5.
-- [ ] Model card text for Appendix G.
+- [x] Model card text for Appendix G: G.1 of [appendix-g-draft.md](appendix-g-draft.md), for `xlmr-coral`.
 
 Both:
 
