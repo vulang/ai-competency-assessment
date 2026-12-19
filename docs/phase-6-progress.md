@@ -2,8 +2,8 @@
 
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
-in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. Left:
-the cross-tier comparison, the model card text and the thesis sections.
+in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
+of the tiers is done (2026-12-19). Left: the model card text and the thesis sections.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -125,6 +125,15 @@ Proposed here, for the owner to accept:
 - `research/configs/tier2-cvds-v2.yaml`: encoders, fixed hyperparameters, the seven Table 3.5 configurations and
   the learning curve.
 - `research/eval/data.py`: `DevSet.subset()`, used by Tier 2 and Tier 3.
+- `research/eval/folds.py`: `fold_sha256()`, moved from `tier2.py` so the comparison can check folds without
+  PyTorch.
+- `research/compare.py`: reads finished run directories and evaluates the chosen models together, so one
+  bootstrap over documents gives a paired interval for every pair; writes comparison.md (runs, models, and
+  difference matrices for learnable macro-F1, QWK, MAE and false-evidence rate) and details.md. It refuses
+  runs that evaluated another manifest, miss a development CV in any model or repeat, used other folds or
+  seeds, recorded a fold hash that the folds computed now do not give, or whose Tier 0 levels differ.
+- `research/configs/compare-cvds-v2.yaml` (the tiers) and `compare-tier2-cvds-v2.yaml` (the Tier 2 ablations
+  against the main configuration).
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -137,6 +146,8 @@ Proposed here, for the owner to accept:
   and invalid cells, retries and the cache, refusal of unsafe CVs and annotator models before anything is
   sent, no CV shown as its own example, the operations figures, a seed per repeat, reported cost and provider,
   and extra request fields.
+- Tests: `tests/test_cv_compare.py` covers paired differences between runs with different numbers of repeats
+  and each refusal (manifest, missing CV, seeds, fold hash, Tier 0 levels).
 
 A dry run with a fake endpoint passed on the real data: all 338 development CVs pass the PII guard. The prompt
 is about 32,000 characters zero-shot and 37,600 few-shot.
@@ -321,9 +332,16 @@ Means over the five repeats; standard deviations and 95% intervals are in `detai
   times too often (220 cells for 76 gold in the main model): the "Intermediate or above" threshold has 76
   positive cells, so its balanced weight is large.
 - **Every configuration is below Tier 0** on learnable macro-F1 and QWK: the paired 95% intervals of the
-  difference exclude zero for all of them (best case XLM-R, −0.14 to −0.05 and −0.30 to −0.12). The
-  configurations are not distinguishable from one another; their intervals overlap. Tier 1 (Phase 5, best
-  configuration) has QWK 0.38.
+  difference exclude zero for all of them (best case XLM-R, −0.14 to −0.05 and −0.30 to −0.12). Tier 1
+  (Phase 5, best configuration) has QWK 0.38.
+- **Ablations, paired against the main configuration** (`compare-tier2-cvds-v2.yaml`, run
+  `20261219T081217Z-1cca5435`; QWK difference with 95% interval). The differences are small but several are
+  clear: ordinal beats softmax (softmax −0.07, −0.10 to −0.05, and MAE +0.03); section windows beat the
+  first 256 tokens (head −0.04, −0.07 to −0.02); consecutive windows are level with section windows (−0.02,
+  −0.05 to 0.00); fine-tuning beats the frozen encoder (frozen −0.03, −0.06 to −0.00); XLM-R is ahead of
+  PhoBERT (+0.03, +0.01 to +0.05). Without class weights QWK and learnable macro-F1 do not change, while
+  MAE falls by 0.11 and the false-evidence rate by 0.13. On learnable macro-F1 only softmax (−0.01) and
+  the first 256 tokens (−0.02) are clearly below the main configuration.
 - **Where the gap is.** QWK per group, main model / XLM-R / Tier 0: Foundation 0.49 / 0.54 / 0.60, Data
   0.45 / 0.51 / 0.57, AI application 0.44 / 0.51 / 0.58, Future of work 0.36 / 0.39 / 0.84, Tools −0.00 /
   −0.02 / 0.70, Critical thinking 0.01 / −0.01 / 0.28. In the three large groups Tier 2 is a little behind;
@@ -332,8 +350,8 @@ Means over the five repeats; standard deviations and 95% intervals are in `detai
 - **No class weights** is the one configuration level with Tier 0 on some measures: MAE 0.16 against 0.14
   (difference −0.00 to 0.04), the same level-0 F1 (0.93), and a lower false-evidence rate (0.04 against
   0.10; difference −0.07 to −0.03). It is cautious: it misses most Intermediate cells (Intermediate F1 0.13).
-- **Encoders and language.** XLM-R and PhoBERT are not distinguishable. By language, learnable macro-F1 /
-  QWK:
+- **Encoders and language.** XLM-R is a little ahead of PhoBERT on QWK and false-evidence rate, level on
+  learnable macro-F1 and MAE. By language, learnable macro-F1 / QWK:
 
   | Model | English CVs (97) | Vietnamese CVs (240) |
   |---|---|---|
@@ -366,6 +384,53 @@ Means over the five repeats; standard deviations and 95% intervals are in `detai
 - **No further Tier 2 runs.** Choosing a configuration or retuning after these results would break the fixed
   hyperparameter protocol, and the gap lies mostly in groups with too few labels.
 
+## Comparison of the tiers (2026-12-19)
+
+Run `20261219T081127Z-b892a46b` of `research/compare.py` with `compare-cvds-v2.yaml`: Tier 0 and Logistic
+Regression (cumulative, the best Tier 1 model) from Phase 5 run `20261213T121810Z-62ba118a`, the main
+Tier 2 configuration and XLM-R (the model card's) from `20261219T033956Z-3b171c94`, and Tier 3 zero-shot and
+few-shot from `20261216T032953Z-89a9accf`. 1,000 paired bootstrap resamples over the 338 development CVs.
+
+The checks passed: the three runs evaluated the same manifest, every model has every development CV once
+per repeat, the Tier 2 fold hash is the hash of the folds computed now, and Tier 0 gives the same levels in
+all three runs. The Phase 5 and Tier 3 runs did not record a fold hash; their configurations name the same
+folds and seeds, and all three ran scikit-learn 1.10.0. The Tier 3 run's environment records commit
+`e37f670` with uncommitted changes: the runner was committed afterwards, in `7a9ff95`.
+
+| Tier | Model | Macro-F1 learnable | QWK | MAE | False-evidence rate |
+|---|---|---|---|---|---|
+| 0 | Từ điển + luật | 0.55 | 0.51 | 0.14 | 0.10 |
+| 1 | TF-IDF + Logistic Regression (tích lũy) | 0.50 | 0.38 | 0.14 | 0.06 |
+| 2 | PhoBERT + section pooling | 0.43 | 0.29 | 0.27 | 0.18 |
+| 2 | XLM-R + section pooling | 0.44 | 0.32 | 0.26 | 0.16 |
+| 3 | DeepSeek V4.1 Flash zero-shot | 0.69 | 0.83 | 0.06 | 0.02 |
+| 3 | DeepSeek V4.1 Flash few-shot | 0.69 | 0.84 | 0.06 | 0.02 |
+
+Paired differences (mean, 95% interval):
+
+| Difference | Macro-F1 learnable | QWK | MAE | False-evidence rate |
+|---|---|---|---|---|
+| Tier 1 − Tier 0 | −0.05 (−0.08 to +0.02) | −0.13 (−0.25 to −0.06) | −0.00 (−0.02 to +0.02) | −0.04 (−0.05 to −0.02) |
+| Tier 2 (PhoBERT) − Tier 1 | −0.07 (−0.10 to −0.05) | −0.09 (−0.12 to −0.06) | +0.12 (+0.10 to +0.14) | +0.12 (+0.10 to +0.13) |
+| Tier 2 (XLM-R) − Tier 1 | −0.07 (−0.09 to −0.04) | −0.06 (−0.09 to −0.03) | +0.12 (+0.10 to +0.14) | +0.10 (+0.08 to +0.12) |
+| Tier 3 (zero-shot) − Tier 0 | +0.14 (+0.08 to +0.22) | +0.32 (+0.21 to +0.40) | −0.08 (−0.10 to −0.07) | −0.07 (−0.08 to −0.06) |
+| Tier 3 (zero-shot) − Tier 1 | +0.19 (+0.11 to +0.25) | +0.45 (+0.38 to +0.50) | −0.08 (−0.10 to −0.07) | −0.03 (−0.05 to −0.02) |
+| Tier 3 (zero-shot) − Tier 2 (XLM-R) | +0.25 (+0.19 to +0.31) | +0.51 (+0.44 to +0.56) | −0.20 (−0.23 to −0.18) | −0.14 (−0.16 to −0.12) |
+| Tier 3 few-shot − zero-shot | +0.01 (−0.05 to +0.07) | +0.01 (−0.02 to +0.03) | −0.00 (−0.01 to +0.00) | −0.01 (−0.01 to −0.00) |
+
+- **Tier 3 is ahead of every other tier on every measure**, by 0.32–0.55 QWK. Few-shot examples add nothing
+  measurable except a slightly lower false-evidence rate.
+- **Tier 2 is behind Tiers 0 and 1** on every measure; the order on QWK is Tier 3 > Tier 0 > Tier 1 > Tier 2,
+  and every one of these steps is clear.
+- **Tier 1 against Tier 0**: lower QWK but the same learnable macro-F1 and MAE, and fewer false claims of
+  evidence (the Phase 5 result).
+- **Tier 0 is partly in-sample**: its lexicon was written from the train split. On the 39 validation CVs
+  (learnable macro-F1 / QWK) Tier 0 has 0.51 / 0.52, Tier 1 0.58 / 0.48, Tier 2 0.42 / 0.29 (PhoBERT) and
+  0.45 / 0.33 (XLM-R), Tier 3 0.65 / 0.77 zero-shot and 0.69 / 0.80 few-shot. The order of Tiers 2 and 3
+  holds there; Tiers 0 and 1 swap on macro-F1. 39 CVs are too few for paired intervals.
+- These are development-set figures. The locked test set stays closed until the final comparison after
+  Phase 7 (Table 3.8).
+
 ## Plan
 
 Tier 3:
@@ -396,8 +461,8 @@ Tier 2:
 
 Both:
 
-- [ ] `research/compare.py`: read the run directories of Phase 5, Tier 2 and Tier 3; check that they use the
-  same manifest, documents and folds; compute Table 3.5 and paired bootstrap differences between tiers.
+- [x] `research/compare.py`: read the run directories of Phase 5, Tier 2 and Tier 3; check that they use the
+  same manifest, documents and folds; compute paired bootstrap differences between tiers.
 - [ ] Thesis §3.5, §3.6, Appendix E, F (environment table), G.
 
 ## Running Tier 2 on the PC

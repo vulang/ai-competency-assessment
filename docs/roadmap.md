@@ -387,7 +387,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 6 — Tầng 2 (Transformer) và Tầng 3 (LLM)
 
-**Trạng thái: Đang thực hiện (bắt đầu ngày 2026-12-14).** Tầng 3 đã xong: DeepSeek V4.1 Flash (bản 1017) qua OpenRouter đã chạy trên 338 CV phát triển ngày 2026-12-16 và cho Bảng 3.6. Tầng 2 đã xong: lần chạy đầy đủ đầu tiên trên PC RTX 5070 Ti ngày 2026-12-17 lộ ra lỗi khởi tạo bias đầu ra (bắt đầu từ 0), đã sửa; lần chạy lại ngày 2026-12-19 cho Bảng 3.5. Còn lại: so sánh giữa các tầng, model card (Phụ lục G) và các mục luận văn. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
+**Trạng thái: Đang thực hiện (bắt đầu ngày 2026-12-14).** Tầng 3 đã xong: DeepSeek V4.1 Flash (bản 1017) qua OpenRouter đã chạy trên 338 CV phát triển ngày 2026-12-16 và cho Bảng 3.6. Tầng 2 đã xong: lần chạy đầy đủ đầu tiên trên PC RTX 5070 Ti ngày 2026-12-17 lộ ra lỗi khởi tạo bias đầu ra (bắt đầu từ 0), đã sửa; lần chạy lại ngày 2026-12-19 cho Bảng 3.5. So sánh từng cặp giữa các tầng (bootstrap ghép cặp, CI 95%) đã xong ngày 2026-12-19: Tầng 3 vượt mọi tầng, Tầng 2 thấp hơn Tầng 0 và Tầng 1. Còn lại: model card (Phụ lục G) và các mục luận văn. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
 
 **Liên hệ luận văn:** §1.5.3, §1.5.6–1.5.7, §2.8, §2.9, §2.14, §3.5, §3.6, Phụ lục E, F.
 

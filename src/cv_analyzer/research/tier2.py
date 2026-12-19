@@ -51,7 +51,7 @@ from . import baselines, tier0
 from .dataset import GROUP_NAMES_VI, GROUPS, LEVEL_NAMES
 from .eval import metrics
 from .eval.data import DevSet, load_dev
-from .eval.folds import folds, repeated_folds
+from .eval.folds import fold_sha256, folds, repeated_folds
 from .tier1 import LEVELS
 
 THRESHOLDS = LEVELS - 1
@@ -449,16 +449,6 @@ def run_task(encoder: Encoder, docs: list, dev: DevSet, train: np.ndarray, test:
 
 def variant_config(config: dict, name: str) -> dict:
     return {**DEFAULTS, **config["tier2"]["training"], **config["tier2"]["variants"][name]}
-
-
-def fold_sha256(splits: list, ids: list[str]) -> str:
-    assignment = []
-    for repeat in splits:
-        fold_of = np.zeros(len(ids), dtype=int)
-        for k, (_, test) in enumerate(repeat):
-            fold_of[test] = k
-        assignment.append(dict(zip(ids, fold_of.tolist())))
-    return hashlib.sha256(json.dumps(assignment, sort_keys=True).encode()).hexdigest()
 
 
 def run(config: dict, dev: DevSet, run_dir: Path, device, loader=load_encoder, log=print) -> tuple[dict, dict]:
