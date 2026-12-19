@@ -290,8 +290,8 @@ the runner, not a property of the models.
   was still improving at the last epoch. The head-only check standardised the features, which the runner
   does not, so a head on raw encoder features learns more slowly. The rerun on all 338 CVs, with fine-tuning,
   will show whether this matters; it is not a reason to change the fixed settings before that.
-- **What the run shows that does not depend on the defect.** Early stopping ended before the last epoch in 248
-  of 250 trainings. CRITICAL_THINKING (5 labels above 0) and TOOLS (10) are not learned by any configuration;
+- **What the run shows that does not depend on the defect.** Early stopping ended before the last epoch in 188
+  of 190 fine-tunes. CRITICAL_THINKING (5 labels above 0) and TOOLS (10) are not learned by any configuration;
   Tier 0 finds TOOLS with its lexicon. 21 of the 25 Integrated Gradients examples are complete; their top
   words mix AI terms ("Machine Learning") with job titles and punctuation ("Senior", ".", "-"), the role
   shortcut that Tier 1 also shows.
