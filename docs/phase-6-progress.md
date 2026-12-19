@@ -3,7 +3,8 @@
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
-of the tiers and the model card (Appendix G.1) are done (2026-12-19). Left: the thesis sections.
+of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Left: the
+thesis sections.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -134,6 +135,11 @@ Proposed here, for the owner to accept:
   seeds, recorded a fold hash that the folds computed now do not give, or whose Tier 0 levels differ.
 - `research/configs/compare-cvds-v2.yaml` (the tiers) and `compare-tier2-cvds-v2.yaml` (the Tier 2 ablations
   against the main configuration).
+- `research/leakage.py` and `configs/leakage-cvds-v2.yaml`: the checks of Appendix G.3. It reads the text of all
+  394 CVs, the locked test set included, and drops every label as it reads; checks the splits and hashes;
+  compares every pair of CVs by character 5-gram Jaccard, TF-IDF cosine and shared long sentences, on the text
+  as used and on the de-identified English originals rebuilt from the Djinni parquet; traces each example of
+  the Tier 3 prompt to its most similar CV sentences; and checks the Tier 3 few-shot examples against the folds.
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -148,6 +154,9 @@ Proposed here, for the owner to accept:
   and extra request fields.
 - Tests: `tests/test_cv_compare.py` covers paired differences between runs with different numbers of repeats
   and each refusal (manifest, missing CV, seeds, fold hash, Tier 0 levels).
+- Tests: `tests/test_cv_leakage.py` covers dropping labels, hash checks, the three similarity measures, pairs
+  between test and development, tracing a paraphrased example, the prompt's examples, and a few-shot example
+  from the test part of its own fold.
 
 A dry run with a fake endpoint passed on the real data: all 338 development CVs pass the PII guard. The prompt
 is about 32,000 characters zero-shot and 37,600 few-shot.
@@ -458,6 +467,7 @@ Tier 2:
 - [x] First full run on the PC; it exposed the zero-bias defect, now fixed.
 - [x] Full run on the PC with the fix; Table 3.5.
 - [x] Model card text for Appendix G: G.1 of [appendix-g-draft.md](appendix-g-draft.md), for `xlmr-coral`.
+- [x] Leakage and duplicate checks for Appendix G.3 (`research/leakage.py`).
 
 Both:
 
@@ -678,6 +688,10 @@ files. Afterwards, restart the Qwen4 server if needed, and delete `/tmp/tier2-sm
 
 1. **Acceptance of the proposed decisions above**, in particular fixed Tier 2 hyperparameters and no
    augmentation in the first pass.
+2. **Three test CVs are sources of examples in the Tier 3 prompt** (Appendix G.3.3). Proposed: report Tier 3
+   on the test set with and without these three CVs in the final comparison, and keep the prompt as it is.
+3. **One person probably has three profiles in the development set** (two train, one validation; G.3.2).
+   Proposed: keep cvds-v2 as it is and group them in the next dataset version.
 
 ## Known issue
 

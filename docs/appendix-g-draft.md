@@ -1,12 +1,11 @@
 # Appendix G (draft) — Model card, dataset datasheet, leakage and duplicate checks
 
-Status: **Draft.** G.1 is written; G.2 is the datasheet in [cv-datasheet.md](cv-datasheet.md); G.3 (leakage and
-duplicate checks) is still to be written.
+Status: **Draft.** G.1 and G.3 are written; G.2 is the datasheet in [cv-datasheet.md](cv-datasheet.md).
 
 The thesis lists Appendix G as the model card, the datasheet of cvds-v2, and the leakage and duplicate checks.
 Every figure in G.1 comes from the Tier 2 run `20261219T033956Z-3b171c94` and the comparison runs
-`20261219T081127Z-b892a46b` (tiers) and `20261219T081217Z-1cca5435` (Tier 2 ablations), all in
-`data/cv-private/runs/`.
+`20261219T081127Z-b892a46b` (tiers) and `20261219T081217Z-1cca5435` (Tier 2 ablations); G.3 comes from the
+leakage run `20261219T084602Z-e8945596`. All are in `data/cv-private/runs/`.
 
 ## G.1 Model card: Tier 2, XLM-R with section pooling and ordinal heads (`xlmr-coral`)
 
@@ -186,3 +185,112 @@ Confidence: the most confident half of the cells is 91% exact, all cells 76% (Ti
   configuration has a lower MAE (0.16) and false-evidence rate (0.04), but misses most Intermediate cells.
 - **Recommendation:** do not use Tier 2 in AI-CAS on this data. Use Tier 3, with Tiers 1 and 0 as the
   fallback (§2.15), and revisit Tier 2 if a larger set of labelled real CVs becomes available.
+
+## G.2 Datasheet of cvds-v2
+
+See [cv-datasheet.md](cv-datasheet.md).
+
+## G.3 Leakage and duplicate checks
+
+Three kinds of leak could make the results look better than they are: the same CV, or the same person, on
+both sides of a split; evaluation data shaping a model's rules, prompt or settings; and a model that has seen
+the data before. `research/leakage.py` (configuration `leakage-cvds-v2.yaml`) checks the first two on the
+text of all 394 CVs of cvds-v2, the 56 locked test CVs included. It never reads a label: each record is cut
+down to its ID, text and provenance as it is read, no model sees the text, and no score is computed on the
+test set. The project owner approved reading the test text for this purpose on 2026-12-19.
+
+### G.3.1 Splits
+
+A person's CVs, a resume and its translation, and near-duplicates (character 5-gram Jaccard ≥ 0.8 or TF-IDF word
+cosine ≥ 0.9) form one group and share a split. Validation and test hold only human-written public resumes, the
+20 pilot CVs that the guide's first rules were drawn from are kept out of test, and the test set is locked
+(`splits.py`, Phase 4). On cvds-v2:
+
+- `splits.check` finds 0 problems on the manifest and its lock; CI runs it on every committed manifest.
+- The three split files and the text of every CV match the hashes in the manifest.
+- Every leak group holds one CV: no two of the 394 profiles share a pseudonym, an origin or a near-duplicate
+  cluster, and every profile was imported in one language only.
+
+### G.3.2 Near-duplicates
+
+The build compared the text as used, so a profile translated into Vietnamese and another kept in English could
+not match. The check therefore also compares the de-identified English originals, rebuilt from the pinned
+Djinni parquet; each matches the `source_sha256` recorded when it was imported. Phase 4 had planned an
+embedding cosine for this; comparing the originals does the same job without a model, and the project owner
+chose it on 2026-12-19. A third measure counts the sentences of at least 8 words two CVs share, to catch one
+person's profiles posted under different roles.
+
+| Pairs | Text | Jaccard: max / 99th percentile | Cosine: max / 99th percentile | Shared sentences: max |
+|---|---|---|---|---|
+| Test × development (18,928) | as used | 0.16 / 0.11 | 0.43 / 0.27 | 0 |
+| Test × development | originals | 0.19 / 0.11 | 0.33 / 0.16 | 0 |
+| Within development (56,953) | as used | 0.36 / 0.12 | 0.61 / 0.30 | 2 |
+| Within development | originals | 0.36 / 0.12 | 0.58 / 0.17 | 2 |
+
+- **Test against development: no duplicate.** No pair reaches the review thresholds (Jaccard 0.5, cosine 0.7,
+  one shared sentence), far below the build's. The closest pairs, read in full, are different people in the
+  same role, such as two project managers who describe their work in similar general terms.
+- **Within development: probably one person with three profiles.** Two train CVs and one validation CV
+  (`5fafdab6`, `7a1a6c30`, `70f48cea`), posted as a product manager, a business analyst and a project manager,
+  name the same company and repeat the same sentences. They are too different overall for the build's
+  thresholds (Jaccard at most 0.36, cosine at most 0.61). In three of the five repeats all three fall in
+  different folds, so a model can train on one and be scored on another; their gold labels differ (all 0 for
+  one, Basic or Intermediate in two or three groups for the others). Three CVs of 338 cannot move the results, and
+  regrouping them would change the folds every tier used, so cvds-v2 keeps them as they are; the next dataset
+  version should group them. The other pairs that share a sentence share boilerplate ("I have a profound and
+  hands-on experience with:"), not a person.
+
+### G.3.3 Examples in the Tier 3 prompt
+
+The Tier 3 prompt carries the boundary rules of guide v4, with examples paraphrased from CVs and their levels;
+the annotators' v4 prompts carry the same rules. Each of the 25 examples of at least four words was traced to
+the CV with the most similar sentence among the originals, and the best matches were read. 23 have a clear
+source CV; one is marked synthetic in the guide (a Slack bot) and one (a list of Coursera courses) matches
+several CVs.
+
+- **Three examples come from test CVs** (`d407037b`, `480486d9`, `d6280fd7`): models that predict customer
+  default at a credit company (FOUNDATION 1), a brand mascot made with AI (TOOLS 1), and five user interviews
+  (DATA 1). They entered the guide with the rules confirmed after the full run of 2026-12-06, which labelled the
+  test CVs too; the test set was locked on 2026-12-12. The rule that kept the pilot CVs out of test did not
+  cover examples drawn later. The prompt thus states the level of one passage in each of 3 of the 56 test CVs.
+  The final comparison on the test set should report Tier 3 with and without these three CVs.
+- **16 development CVs are sources** (8 of them pilot CVs), so Tier 3's development figures are partly in-sample,
+  as Tier 0's are on the train split. On those 16 CVs Tier 3 zero-shot scores learnable macro-F1 0.93 and QWK
+  0.93; on the other 322, 0.68 and 0.82, against 0.69 and 0.83 on all 338 (few-shot: 0.69 and 0.82 without
+  them). Leaving them out changes no comparison between tiers.
+- Tier 0's lexicon was written from the guide, the framework and the train split's gold spans, so it may hold
+  cues from the three test examples; `user interviews?` is one candidate. Tiers 1 and 2 learn from the training
+  folds only and never see the guide.
+
+### G.3.4 Few-shot examples
+
+The 11 distinct few-shot examples of the Tier 3 run `20261216T032953Z-89a9accf` are all development CVs, and none
+is in the test part of the fold it is shown with.
+
+### G.3.5 Choices made on development data
+
+No choice was made on the test set. These were made on development data, and the thesis reports them:
+
+- Tier 0's lexicon was written from the train split; its figures on train are in-sample, and the 39
+  validation CVs are the fairest comparison with it.
+- Tier 1 chose its features and parameters by nested cross-validation inside each outer fold.
+- Tier 2's hyperparameters were fixed in advance. After the first full run, a defect (output biases that
+  started at zero) was found from development-set results and fixed; the fix changed no setting.
+- Tier 3's reasoning cap was set after a spot-check on 10 development CVs, before the full run. Its prompt was
+  fixed before the full run.
+
+### G.3.6 Overlap with what a model saw before
+
+- The Tier 3 vendor neither annotated nor translated cvds-v2, and the runner refuses any model recorded as an
+  annotator.
+- The Djinni dataset has been public since 2024, so the Tier 3 LLM may have seen the English profiles while it
+  was trained. It cannot have seen the labels, which were never published. Its QWK is the same on English and
+  Vietnamese CVs (0.83 zero-shot); its learnable macro-F1 is higher on English (0.77 against 0.66), but so is
+  Tier 0's (0.61 against 0.54), so English CVs are easier for every tier, not only for Tier 3. XLM-R (2019) and
+  PhoBERT (2020) were released before the dataset.
+
+### G.3.7 The locked test set
+
+No model has read the test set. The evaluation code loads train and validation only, every run reports 338
+documents, and `compare.py` refuses runs whose documents differ. The leakage check is the only code that has
+read the test text after the lock, and it read no label.
