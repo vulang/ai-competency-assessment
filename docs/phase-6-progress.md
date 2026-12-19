@@ -1,8 +1,9 @@
 # Phase 6 — Tier 2 (Transformer) and Tier 3 (LLM)
 
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
-2026-12-16 and gives Table 3.6. The first full Tier 2 run on the PC (2026-12-17) exposed a defect in the
-runner (output biases started at zero); it is fixed, and the full run is to be repeated on the PC.
+2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
+in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. Left:
+the cross-tier comparison, the model card text and the thesis sections.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -295,6 +296,76 @@ the runner, not a property of the models.
   words mix AI terms ("Machine Learning") with job titles and punctuation ("Senior", ".", "-"), the role
   shortcut that Tier 1 also shows.
 
+## Tier 2 full run (2026-12-19): Table 3.5
+
+Run `20261219T033956Z-3b171c94` on the PC (commit `56b69be`, clean tree), with the configuration and folds of
+the first run (same configuration hash and fold hash): 190 fine-tunes, 2.0 hours of training, at most 9.7 GB
+of GPU memory (XLM-R). These are the Tier 2 results; `table-3-5.md` in the run is Table 3.5.
+
+| Configuration | Macro-F1 (7 groups) | Macro-F1 learnable | QWK | MAE | False-evidence rate |
+|---|---|---|---|---|---|
+| PhoBERT + section pooling (main) | 0.52 | 0.43 | 0.29 | 0.27 | 0.18 |
+| PhoBERT + softmax | 0.51 | 0.41 | 0.22 | 0.30 | 0.19 |
+| PhoBERT, first 256 tokens | 0.50 | 0.41 | 0.25 | 0.29 | 0.20 |
+| PhoBERT + sliding window | 0.52 | 0.43 | 0.27 | 0.26 | 0.17 |
+| PhoBERT, no class weights | 0.52 | 0.44 | 0.29 | 0.16 | 0.04 |
+| PhoBERT frozen + heads | 0.52 | 0.42 | 0.26 | 0.27 | 0.19 |
+| XLM-R + section pooling | 0.52 | 0.44 | 0.32 | 0.26 | 0.16 |
+| Tier 0 (same run) | 0.53 | 0.55 | 0.51 | 0.14 | 0.10 |
+
+Means over the five repeats; standard deviations and 95% intervals are in `details.md` of the run.
+
+- **The fix works.** In repeat 0 the main model predicts 142 of the 348 Basic cells as Basic (44 in the first
+  run) and 110 as Intermediate (165). Basic F1 is 0.24–0.29 across configurations (0.11 for the main model in
+  the first run); Tier 0 has 0.49. With class weights the models still predict Intermediate about three
+  times too often (220 cells for 76 gold in the main model): the "Intermediate or above" threshold has 76
+  positive cells, so its balanced weight is large.
+- **Every configuration is below Tier 0** on learnable macro-F1 and QWK: the paired 95% intervals of the
+  difference exclude zero for all of them (best case XLM-R, −0.14 to −0.05 and −0.30 to −0.12). The
+  configurations are not distinguishable from one another; their intervals overlap. Tier 1 (Phase 5, best
+  configuration) has QWK 0.38.
+- **Where the gap is.** QWK per group, main model / XLM-R / Tier 0: Foundation 0.49 / 0.54 / 0.60, Data
+  0.45 / 0.51 / 0.57, AI application 0.44 / 0.51 / 0.58, Future of work 0.36 / 0.39 / 0.84, Tools −0.00 /
+  −0.02 / 0.70, Critical thinking 0.01 / −0.01 / 0.28. In the three large groups Tier 2 is a little behind;
+  most of the gap is in the groups with too few labels to learn (Tools 10 cells above 0, Critical thinking 5)
+  and in Future of work, which the lexicon covers well.
+- **No class weights** is the one configuration level with Tier 0 on some measures: MAE 0.16 against 0.14
+  (difference −0.00 to 0.04), the same level-0 F1 (0.93), and a lower false-evidence rate (0.04 against
+  0.10; difference −0.07 to −0.03). It is cautious: it misses most Intermediate cells (Intermediate F1 0.13).
+- **Encoders and language.** XLM-R and PhoBERT are not distinguishable. By language, learnable macro-F1 /
+  QWK:
+
+  | Model | English CVs (97) | Vietnamese CVs (240) |
+  |---|---|---|
+  | PhoBERT, main | 0.47 / 0.27 | 0.42 / 0.30 |
+  | XLM-R | 0.50 / 0.34 | 0.42 / 0.31 |
+  | Tier 0 | 0.61 / 0.70 | 0.54 / 0.47 |
+
+  Tier 2 is not weaker on English CVs, and XLM-R, which reads English natively, is not ahead of PhoBERT, so
+  the English CVs are not what limits Tier 2. Translating them would not address the groups where the gap
+  is, would need new gold labels or a new dataset version for every tier, and would move the data away from
+  real Vietnamese CVs, which mix in English terms. The dataset stays as it is.
+- **Frozen encoder.** The open risk from the first run did not occur: with all 338 CVs the frozen encoder
+  scores 0.42 / 0.26, close to the main model, and stops early (24 epochs on average, at most 40 of 60).
+- **Learning curve** (seed 11, learnable macro-F1 / QWK): 25% 0.30 / 0.07, 50% 0.38 / 0.20, 75% 0.45 / 0.30,
+  100% 0.44 / 0.33. Macro-F1 levels off after 75% while QWK still rises a little; more labelled CVs would help
+  somewhat, but nothing suggests they would close the gap to Tier 3 (QWK 0.83–0.84).
+- **Early stopping** ended before the last epoch in all 190 fine-tunes (best epoch 10 of 14 on average for the
+  main model).
+- **Explanations.** 21 of the 25 Integrated Gradients examples are complete (steps: 32 for 13, 64 for 2, 128
+  for 1, 256 for 3, 512 for 6), and 13 of the 25 predictions are correct. The top words are mostly job titles
+  ("Machine Learning Engineer", "Data Scientist") and punctuation rather than evidence of skills: the model
+  leans on the role, as Tier 1 does.
+- **Model card.** The runner's rule, the highest learnable macro-F1 over Table 3.5, picks `xlmr-coral`
+  (0.44). It ties with no class weights at two decimals and is within the interval of the main model; the
+  thesis should say so.
+- **QWK convention.** A group whose QWK is undefined is left out of the mean. Tier 2 predicts level 0 for
+  every Ethics cell, so Ethics drops out of its mean; Tier 0 sometimes predicts Ethics evidence, so its
+  Ethics QWK of 0.00 stays in (without it, Tier 0's QWK is 0.60). This is the Phase 5 method; it favours
+  Tier 2, and the conclusion does not depend on it.
+- **No further Tier 2 runs.** Choosing a configuration or retuning after these results would break the fixed
+  hyperparameter protocol, and the gap lies mostly in groups with too few labels.
+
 ## Plan
 
 Tier 3:
@@ -320,7 +391,7 @@ Tier 2:
 - [x] Tests with a tiny random model; smoke test on this Mac with XLM-R on real CVs.
 - [x] Smoke test with PhoBERT on the PC.
 - [x] First full run on the PC; it exposed the zero-bias defect, now fixed.
-- [ ] Full run on the PC with the fix; Table 3.5.
+- [x] Full run on the PC with the fix; Table 3.5.
 - [ ] Model card text for Appendix G.
 
 Both:
