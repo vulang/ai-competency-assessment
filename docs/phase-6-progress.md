@@ -41,7 +41,9 @@ Proposed here, for the owner to accept:
   ablation.
 - **Tier 2 hyperparameters are fixed in advance**, not searched: nested CV of 25 fine-tunes per configuration
   would cost too much. Early stopping uses a group-held-out part of each training fold. The values are
-  recorded in the configuration and in MLflow.
+  recorded in the configuration and in MLflow. The project owner accepted the fixed values for the thesis on 2026-12-20.
+- **No augmentation with synthetic CVs in Tier 2.** Class weights are the imbalance ablation; §3.5 states that
+  augmentation was not tried. Accepted by the project owner on 2026-12-20.
 - **Encoders.** The main encoder is `vinai/phobert-base`, as in the roadmap and thesis §2.8, pinned to revision
   `ce23bbd` (confirmed by the owner on 2026-12-17). `vinai/phobert-base-v2` has more pre-training data, but its
   model page now gives the licence as AGPL-3.0, which would bind the Phase 7 service; `vinai/phobert-base` is
@@ -701,11 +703,9 @@ files. Afterwards, restart the Qwen4 server if needed, and delete `/tmp/tier2-sm
 
 ## Open
 
-1. **Acceptance of the proposed decisions above**, in particular fixed Tier 2 hyperparameters and no
-   augmentation in the first pass.
-2. **Three test CVs are sources of examples in the Tier 3 prompt** (Appendix G.3.3). Proposed: report Tier 3
+1. **Three test CVs are sources of examples in the Tier 3 prompt** (Appendix G.3.3). Proposed: report Tier 3
    on the test set with and without these three CVs in the final comparison, and keep the prompt as it is.
-3. **One person probably has three profiles in the development set** (two train, one validation; G.3.2).
+2. **One person probably has three profiles in the development set** (two train, one validation; G.3.2).
    Proposed: keep cvds-v2 as it is and group them in the next dataset version.
 
 ## Known issue
