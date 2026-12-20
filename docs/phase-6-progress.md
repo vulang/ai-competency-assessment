@@ -4,7 +4,7 @@ Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 devel
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
 of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Thesis §3.5 and
-§3.6 are written in v8.6, Appendix G in v8.7, and v8.8 aligns the framing with the results (2026-12-20).
+§3.6 are written in v8.6, Appendix G in v8.7, and v8.8–v8.9 align the framing with the results (2026-12-20).
 Left: Appendices E and F in the thesis.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
@@ -51,8 +51,9 @@ Proposed here, for the owner to accept:
 - **Zero-shot represents Tier 3** in the overall comparison (thesis §3.8): few-shot adds nothing measurable and
   costs more. Accepted by the project owner on 2026-12-20.
 - **The thesis framing follows the results.** The abstract, §1.5, §1.5.3 and §2.8 no longer call Tier 2 the main
-  model, and the Chapter 3 note lists §3.4–3.6 as reported. The list of planned appendices stays. Accepted by the
-  project owner on 2026-12-20.
+  model, and the Chapter 3 note lists §3.4–3.6 as reported. §1.5.6 and §2.9 no longer present the LLM as a
+  comparison only: §2.9 names Tier 3 the recommended tier, with Tiers 0 and 1 as the fallback. The list of
+  planned appendices stays. Accepted by the project owner on 2026-12-20.
 - **Encoders.** The main encoder is `vinai/phobert-base`, as in the roadmap and thesis §2.8, pinned to revision
   `ce23bbd` (confirmed by the owner on 2026-12-17). `vinai/phobert-base-v2` has more pre-training data, but its
   model page now gives the licence as AGPL-3.0, which would bind the Phase 7 service; `vinai/phobert-base` is
@@ -168,6 +169,9 @@ Proposed here, for the owner to accept:
   development set; §1.5, §1.5.3 and §2.8 no longer call Tier 2 the main model; the Chapter 3 note lists §3.4–3.6;
   §3.6 and G.3.3 say the test report *will* give Tier 3 with and without the three test CVs, and G.3.2 that the
   next dataset version *will* group the three profiles. Nothing else in the thesis changed.
+- Thesis v8.9 (`docs/Luanvan_v8_9_CV_Test_SongSong.docx`): §1.5.6 ends with the LLM evaluated as a tier of its own,
+  with lighter tiers kept as the fallback; §2.9 is titled "Tầng 3 – Mô hình ngôn ngữ lớn" and opens with Tier 3 as
+  the best tier on the development set and the one Appendix G.1 recommends. Nothing else in the thesis changed.
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -503,7 +507,7 @@ Both:
   same manifest, documents and folds; compute paired bootstrap differences between tiers.
 - [x] Thesis §3.5 and §3.6 in v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`), pending the owner's acceptance.
 - [x] Thesis Appendix G in v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`), pending the owner's acceptance.
-- [x] Thesis framing aligned with the results in v8.8 (`docs/Luanvan_v8_8_CV_Test_SongSong.docx`).
+- [x] Thesis framing aligned with the results in v8.8 and v8.9 (`docs/Luanvan_v8_9_CV_Test_SongSong.docx`).
 - [ ] Thesis Appendix E, F (environment table).
 
 ## Running Tier 2 on the PC
