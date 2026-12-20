@@ -4,8 +4,8 @@ Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 devel
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
 of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Thesis §3.5 and
-§3.6 are written in v8.6, Appendix G in v8.7, and v8.8–v8.9 align the framing with the results (2026-12-20).
-Left: Appendices E and F in the thesis.
+§3.6 are written in v8.6, Appendix G in v8.7, v8.8–v8.9 align the framing with the results, and v8.10 adds Appendix E
+(2026-12-20). Left: Appendix F in the thesis.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -172,6 +172,11 @@ Proposed here, for the owner to accept:
 - Thesis v8.9 (`docs/Luanvan_v8_9_CV_Test_SongSong.docx`): §1.5.6 ends with the LLM evaluated as a tier of its own,
   with lighter tiers kept as the fallback; §2.9 is titled "Tầng 3 – Mô hình ngôn ngữ lớn" and opens with Tier 3 as
   the best tier on the development set and the one Appendix G.1 recommends. Nothing else in the thesis changed.
+- Thesis v8.10 (`docs/Luanvan_v8_10_CV_Test_SongSong.docx`): Appendix E before Appendix G. It gives, verbatim and
+  generated from the code, the shared rules and boundary rules of guide v4, the Tier 3 route and JSON schema
+  (`tier3-v1`) with a table of its fields and checks, the few-shot example format, the repair message and the call
+  settings; the routes of `rubric-v4` and `evidence-v4` with the annotators' settings; and `translate-v1` with its
+  four acceptance checks. The prompts stay in English, as sent. Nothing else in the thesis changed.
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -508,7 +513,8 @@ Both:
 - [x] Thesis §3.5 and §3.6 in v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`), pending the owner's acceptance.
 - [x] Thesis Appendix G in v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`), pending the owner's acceptance.
 - [x] Thesis framing aligned with the results in v8.8 and v8.9 (`docs/Luanvan_v8_9_CV_Test_SongSong.docx`).
-- [ ] Thesis Appendix E, F (environment table).
+- [x] Thesis Appendix E in v8.10 (`docs/Luanvan_v8_10_CV_Test_SongSong.docx`).
+- [ ] Thesis Appendix F (environment table).
 
 ## Running Tier 2 on the PC
 
@@ -724,6 +730,10 @@ files. Afterwards, restart the Qwen4 server if needed, and delete `/tmp/tier2-sm
 None.
 
 ## Known issue
+
+- **The repair message shows the annotators' schema.** Tier 3 reuses `prompts.repair_message`, whose example
+  has `evidence` instead of `rationale_span`. It affected 2 of the 2,028 replies of the Tier 3 run, both valid
+  after the repair. Appendix E.3.4 states it; a later prompt version should give a Tier 3 example.
 
 `test_cv_pipeline.py::test_synthetic_corpus_meets_the_recall_target` fails on this Mac before and after these
 changes: section sequence accuracy is 0.857 against the 0.9 target. CI passed for Phase 5, so this is likely
