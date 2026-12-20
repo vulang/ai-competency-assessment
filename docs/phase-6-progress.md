@@ -3,8 +3,8 @@
 Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
-of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Left: the
-thesis sections.
+of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Thesis §3.5 and
+§3.6 are written in v8.6 (2026-12-20), for the owner to accept. Left: Appendices E, F and G in the thesis.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -140,6 +140,13 @@ Proposed here, for the owner to accept:
   compares every pair of CVs by character 5-gram Jaccard, TF-IDF cosine and shared long sentences, on the text
   as used and on the de-identified English originals rebuilt from the Djinni parquet; traces each example of
   the Tier 3 prompt to its most similar CV sentences; and checks the Tier 3 few-shot examples against the folds.
+- Thesis v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`): §3.5 reports the Tier 2 setup, the defect of the
+  first run and its fix, Table 3.5 with learnable macro-F1 in place of the span column, the paired ablations,
+  per-group and per-language results, the learning curve, Integrated Gradients and the model-card choice;
+  §3.6 reports the Tier 3 setup, Table 3.6, paired differences with every tier, few-shot against zero-shot,
+  weak levels and groups, quotes, confidence, operations, and what limits the figures (prompt examples from
+  16 development and 3 test CVs, labels made by LLMs, possible pre-training exposure). It names zero-shot as
+  Tier 3's representative in §3.8. Nothing else in the thesis changed.
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -473,7 +480,8 @@ Both:
 
 - [x] `research/compare.py`: read the run directories of Phase 5, Tier 2 and Tier 3; check that they use the
   same manifest, documents and folds; compute paired bootstrap differences between tiers.
-- [ ] Thesis §3.5, §3.6, Appendix E, F (environment table), G.
+- [x] Thesis §3.5 and §3.6 in v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`), pending the owner's acceptance.
+- [ ] Thesis Appendix E, F (environment table), G.
 
 ## Running Tier 2 on the PC
 
