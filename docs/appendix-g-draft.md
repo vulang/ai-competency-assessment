@@ -1,6 +1,7 @@
 # Appendix G (draft) — Model card, dataset datasheet, leakage and duplicate checks
 
-Status: **Draft.** G.1 and G.3 are written; G.2 is the datasheet in [cv-datasheet.md](cv-datasheet.md).
+Status: **Draft.** G.1 and G.3 are written; G.2 is the datasheet in [cv-datasheet.md](cv-datasheet.md). All three
+are in the thesis, in Vietnamese, as Appendix G of v8.7.
 
 The thesis lists Appendix G as the model card, the datasheet of cvds-v2, and the leakage and duplicate checks.
 Every figure in G.1 comes from the Tier 2 run `20261219T033956Z-3b171c94` and the comparison runs

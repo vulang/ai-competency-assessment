@@ -4,7 +4,8 @@ Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 devel
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
 of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Thesis §3.5 and
-§3.6 are written in v8.6 (2026-12-20), for the owner to accept. Left: Appendices E, F and G in the thesis.
+§3.6 are written in v8.6 and Appendix G in v8.7 (2026-12-20), for the owner to accept. Left: Appendices E
+and F in the thesis.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -147,6 +148,11 @@ Proposed here, for the owner to accept:
   weak levels and groups, quotes, confidence, operations, and what limits the figures (prompt examples from
   16 development and 3 test CVs, labels made by LLMs, possible pre-training exposure). It names zero-shot as
   Tier 3's representative in §3.8. Nothing else in the thesis changed.
+- Thesis v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`): Appendix G in Vietnamese after the list of planned
+  appendices: G.1 the model card of `xlmr-coral`, G.2 the datasheet of cvds-v2 (from
+  [cv-datasheet.md](cv-datasheet.md), funding and contact left as "[Cập nhật]"), G.3 the leakage and duplicate
+  checks, from [appendix-g-draft.md](appendix-g-draft.md). References [22] (Mitchell et al., model cards) and [23]
+  (Gebru et al., datasheets) are added. Nothing else in the thesis changed.
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -481,7 +487,8 @@ Both:
 - [x] `research/compare.py`: read the run directories of Phase 5, Tier 2 and Tier 3; check that they use the
   same manifest, documents and folds; compute paired bootstrap differences between tiers.
 - [x] Thesis §3.5 and §3.6 in v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`), pending the owner's acceptance.
-- [ ] Thesis Appendix E, F (environment table), G.
+- [x] Thesis Appendix G in v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`), pending the owner's acceptance.
+- [ ] Thesis Appendix E, F (environment table).
 
 ## Running Tier 2 on the PC
 
