@@ -191,9 +191,9 @@ def table_3_4_latex(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def details(result: dict) -> str:
+def details(result: dict, title: str = "Tier 0–1 details") -> str:
     names = list(result["models"])
-    lines = ["# Tier 0–1 details", "", "## Summary (mean ± SD over repeats, 95% CI)", "",
+    lines = [f"# {title}", "", "## Summary (mean ± SD over repeats, 95% CI)", "",
              "| Model | " + " | ".join(metrics.SCALARS) + " |", "|---|" + "---|" * len(metrics.SCALARS)]
     for name in names:
         lines.append(f"| {name} | " + " | ".join(_cell(result, name, m) for m in metrics.SCALARS) + " |")
@@ -233,10 +233,10 @@ def details(result: dict) -> str:
         sub = result["models"][name]["subgroups"]
         lines.append(f"| {name} | " + " | ".join(
             f"{_fmt(sub[s]['macro_f1_learnable'])} / {_fmt(sub[s]['qwk'])} / {_fmt(sub[s]['mae'])}" for s in subgroups) + " |")
-    lines += ["", "## Parameters chosen most often", ""]
-    for name in names:
-        if result["models"][name]["params"]:
-            lines.append(f"- {name}: {tier1.modal_params(result['models'][name]['params'])}")
+    chosen = [f"- {name}: {tier1.modal_params(result['models'][name]['params'])}"
+              for name in names if result["models"][name]["params"]]
+    if chosen:
+        lines += ["", "## Parameters chosen most often", "", *chosen]
     return "\n".join(lines) + "\n"
 
 

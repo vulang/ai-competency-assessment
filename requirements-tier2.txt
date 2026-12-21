@@ -1,0 +1,5 @@
+# Research only: Tier 2 fine-tuning (Phase 6), on top of requirements-dev.txt.
+# Install PyTorch for the machine first: CUDA 12.8 or later for the RTX 5070 Ti
+# (pip install torch --index-url https://download.pytorch.org/whl/cu128), the CPU build in CI.
+torch>=2.10,<3
+transformers>=5,<6

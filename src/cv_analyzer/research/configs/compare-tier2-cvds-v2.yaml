@@ -1,0 +1,24 @@
+# Paired comparison of the Tier 2 ablations against the main configuration (Phase 6, thesis §3.5).
+# Run: python -m cv_analyzer.research.compare src/cv_analyzer/research/configs/compare-tier2-cvds-v2.yaml
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: phobert-coral
+runs:
+  tier2: data/cv-private/runs/20261219T033956Z-3b171c94
+models:
+  - {name: phobert-coral, run: tier2, model: phobert-coral, tier: 2, label: PhoBERT + section pooling (main)}
+  - {name: phobert-softmax, run: tier2, model: phobert-softmax, tier: 2, label: PhoBERT + softmax}
+  - {name: phobert-head, run: tier2, model: phobert-head, tier: 2, label: PhoBERT, first 256 tokens}
+  - {name: phobert-window, run: tier2, model: phobert-window, tier: 2, label: PhoBERT + sliding window}
+  - {name: phobert-unweighted, run: tier2, model: phobert-unweighted, tier: 2, label: PhoBERT, no class weights}
+  - {name: phobert-frozen, run: tier2, model: phobert-frozen, tier: 2, label: PhoBERT frozen + heads}
+  - {name: xlmr-coral, run: tier2, model: xlmr-coral, tier: 2, label: XLM-R + section pooling}
+output: data/cv-private/runs

@@ -1,0 +1,26 @@
+# Comparison of Tiers 0–3 on cvds-v2 (Phase 6). Run: python -m cv_analyzer.research.compare src/cv_analyzer/research/configs/compare-cvds-v2.yaml
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+runs:
+  tier0-1: data/cv-private/runs/20261213T121810Z-62ba118a
+  tier2: data/cv-private/runs/20261219T033956Z-3b171c94
+  tier3: data/cv-private/runs/20261216T032953Z-89a9accf
+# One row per model, in tier order. Tier 1 is the best Phase 5 model; Tier 2 is the main configuration, fixed
+# in advance, and the configuration its model card describes.
+models:
+  - {name: tier0, run: tier0-1, model: tier0, tier: 0, label: Từ điển + luật}
+  - {name: logreg-cumulative, run: tier0-1, model: logreg-cumulative, tier: 1, label: TF-IDF + Logistic Regression (tích lũy)}
+  - {name: phobert-coral, run: tier2, model: phobert-coral, tier: 2, label: PhoBERT + section pooling}
+  - {name: xlmr-coral, run: tier2, model: xlmr-coral, tier: 2, label: XLM-R + section pooling}
+  - {name: tier3-zero_shot, run: tier3, model: tier3-zero_shot, tier: 3, label: DeepSeek V4.1 Flash zero-shot}
+  - {name: tier3-few_shot, run: tier3, model: tier3-few_shot, tier: 3, label: DeepSeek V4.1 Flash few-shot}
+output: data/cv-private/runs

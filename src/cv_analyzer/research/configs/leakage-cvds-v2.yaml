@@ -1,0 +1,21 @@
+# Leakage and duplicate checks on cvds-v2 for Appendix G.3 (Phase 6).
+# Run: python -m cv_analyzer.research.leakage src/cv_analyzer/research/configs/leakage-cvds-v2.yaml
+# Reads the text of the locked test CVs, never their labels. Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  lock: data/cv-dataset/cvds-v2/test.lock.json
+  splits_dir: data/cv-private/cvds-v2
+# The Djinni parquet at the revision recorded in the documents' provenance.
+originals: data/cv-private/djinni/cache/djinni-86255174c6c3.parquet
+tier3_run: data/cv-private/runs/20261216T032953Z-89a9accf
+# Pairs at or above these values are listed for a person to review; the build grouped pairs at 0.8 / 0.9.
+review:
+  jaccard: 0.5
+  cosine: 0.7
+  shared_sentences: 1
+# Shared sentences count only sentences of at least this many words.
+sentence_words: 8
+top_pairs: 10
+min_quote_words: 4
+candidates: 3
+output: data/cv-private/runs

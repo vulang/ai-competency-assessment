@@ -5,6 +5,8 @@ manifest records it) always fall in the same fold. Folds are stratified on each 
 highest level over the seven groups, so the rare Intermediate and Advanced documents spread
 across folds. Each seed gives one repeat.
 """
+import hashlib
+import json
 import warnings
 
 import numpy as np
@@ -27,3 +29,14 @@ def folds(labels: np.ndarray, groups: np.ndarray, n_splits: int, seed: int) -> l
 
 def repeated_folds(labels: np.ndarray, groups: np.ndarray, n_splits: int, seeds: list[int]) -> list[list[Fold]]:
     return [folds(labels, groups, n_splits, seed) for seed in seeds]
+
+
+def fold_sha256(splits: list[list[Fold]], ids: list[str]) -> str:
+    """A hash of which fold each document is in, per repeat, so runs can show they used the same folds."""
+    assignment = []
+    for repeat in splits:
+        fold_of = np.zeros(len(ids), dtype=int)
+        for k, (_, test) in enumerate(repeat):
+            fold_of[test] = k
+        assignment.append(dict(zip(ids, fold_of.tolist())))
+    return hashlib.sha256(json.dumps(assignment, sort_keys=True).encode()).hexdigest()
