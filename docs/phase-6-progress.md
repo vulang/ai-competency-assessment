@@ -4,8 +4,8 @@ Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 devel
 2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
 in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
 of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Thesis §3.5 and
-§3.6 are written in v8.6, Appendix G in v8.7, v8.8–v8.9 align the framing with the results, and v8.10 adds Appendix E
-(2026-12-20). Left: Appendix F in the thesis.
+§3.6 are written in v8.6, Appendix G in v8.7, v8.8–v8.9 align the framing with the results, v8.10 adds Appendix E and
+v8.11 Appendix F (2026-12-20). All Phase 6 work is done, pending the owner's acceptance of the thesis versions.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -177,6 +177,10 @@ Proposed here, for the owner to accept:
   (`tier3-v1`) with a table of its fields and checks, the few-shot example format, the repair message and the call
   settings; the routes of `rubric-v4` and `evidence-v4` with the annotators' settings; and `translate-v1` with its
   four acceptance checks. The prompts stay in English, as sent. Nothing else in the thesis changed.
+- Thesis v8.11 (`docs/Luanvan_v8_11_CV_Test_SongSong.docx`): Appendix F before Appendix G, with the two machines'
+  environments, the runs and their commits (the Tier 3 and comparison runs used code committed right after them),
+  every seed, and the settings of Tiers 0–3 with the seven Tier 2 configurations. The six "[Cập nhật]" cells of
+  Table 3.1 in §3.1 are filled from the same records. Nothing else in the thesis changed.
 - `requirements-tier2.txt` (PyTorch and transformers) and a CI step that installs the CPU build of PyTorch so
   the Tier 2 tests run there.
 - `src/conftest.py`: loads `cProfile` before the tests are collected. The ml_service tests put `src/ml_service`
@@ -514,7 +518,7 @@ Both:
 - [x] Thesis Appendix G in v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`), pending the owner's acceptance.
 - [x] Thesis framing aligned with the results in v8.8 and v8.9 (`docs/Luanvan_v8_9_CV_Test_SongSong.docx`).
 - [x] Thesis Appendix E in v8.10 (`docs/Luanvan_v8_10_CV_Test_SongSong.docx`).
-- [ ] Thesis Appendix F (environment table).
+- [x] Thesis Appendix F and Table 3.1 in v8.11 (`docs/Luanvan_v8_11_CV_Test_SongSong.docx`).
 
 ## Running Tier 2 on the PC
 
