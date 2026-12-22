@@ -1,11 +1,12 @@
 # Phase 6 — Tier 2 (Transformer) and Tier 3 (LLM)
 
-Status: **started on 2026-12-14.** Tier 3 is done: the full run on the 338 development CVs finished on
-2026-12-16 and gives Table 3.6. Tier 2 is done: the first full run on the PC (2026-12-17) exposed a defect
-in the runner (output biases started at zero), and the run with the fix (2026-12-19) gives Table 3.5. The paired comparison
-of the tiers, the model card (Appendix G.1) and the leakage checks (G.3) are done (2026-12-19). Thesis §3.5 and
-§3.6 are written in v8.6, Appendix G in v8.7, v8.8–v8.9 align the framing with the results, v8.10 adds Appendix E and
-v8.11 Appendix F (2026-12-20). All Phase 6 work is done, pending the owner's acceptance of the thesis versions.
+Status: **complete on 2026-12-21.** All three completion criteria are met on the 338 development CVs of
+cvds-v2, and the locked test set stays closed: Table 3.5 comes from the Tier 2 rerun of 2026-12-19, after the
+first run of 2026-12-17 exposed the zero-bias defect; Table 3.6 comes from the Tier 3 run of 2026-12-16; the
+differences between tiers carry paired bootstrap 95% intervals (`compare.py`); and the model card of
+`xlmr-coral` is Appendix G.1. The project owner accepted the decisions below and thesis v8.6–v8.11 (§3.5, §3.6,
+Appendices E, F and G, Table 3.1). All four [CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/50772711276)
+passed for commit `bdc31c0` of PR #10.
 
 Completion criteria (roadmap): Tables 3.5 and 3.6, differences between tiers with confidence intervals, and a
 model card for the best Tier 2 model.
@@ -514,8 +515,8 @@ Both:
 
 - [x] `research/compare.py`: read the run directories of Phase 5, Tier 2 and Tier 3; check that they use the
   same manifest, documents and folds; compute paired bootstrap differences between tiers.
-- [x] Thesis §3.5 and §3.6 in v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`), pending the owner's acceptance.
-- [x] Thesis Appendix G in v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`), pending the owner's acceptance.
+- [x] Thesis §3.5 and §3.6 in v8.6 (`docs/Luanvan_v8_6_CV_Test_SongSong.docx`), accepted on 2026-12-21.
+- [x] Thesis Appendix G in v8.7 (`docs/Luanvan_v8_7_CV_Test_SongSong.docx`), accepted on 2026-12-21.
 - [x] Thesis framing aligned with the results in v8.8 and v8.9 (`docs/Luanvan_v8_9_CV_Test_SongSong.docx`).
 - [x] Thesis Appendix E in v8.10 (`docs/Luanvan_v8_10_CV_Test_SongSong.docx`).
 - [x] Thesis Appendix F and Table 3.1 in v8.11 (`docs/Luanvan_v8_11_CV_Test_SongSong.docx`).

@@ -387,27 +387,27 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 6 — Tầng 2 (Transformer) và Tầng 3 (LLM)
 
-**Trạng thái: Đang thực hiện (bắt đầu ngày 2026-12-14).** Tầng 3 đã xong: DeepSeek V4.1 Flash (bản 1017) qua OpenRouter đã chạy trên 338 CV phát triển ngày 2026-12-16 và cho Bảng 3.6. Tầng 2 đã xong: lần chạy đầy đủ đầu tiên trên PC RTX 5070 Ti ngày 2026-12-17 lộ ra lỗi khởi tạo bias đầu ra (bắt đầu từ 0), đã sửa; lần chạy lại ngày 2026-12-19 cho Bảng 3.5. So sánh từng cặp giữa các tầng (bootstrap ghép cặp, CI 95%) đã xong ngày 2026-12-19: Tầng 3 vượt mọi tầng, Tầng 2 thấp hơn Tầng 0 và Tầng 1. Model card cho `xlmr-coral` (Phụ lục G.1) và kiểm tra rò rỉ, trùng lặp (Phụ lục G.3) đã có ở [appendix-g-draft.md](appendix-g-draft.md). §3.5 và §3.6 đã viết trong luận văn v8.6, Phụ lục G trong v8.7; v8.8–v8.9 chỉnh tóm tắt, §1.5.3, §1.5.6, §2.8, §2.9 và lưu ý Chương 3 theo kết quả; v8.10 thêm Phụ lục E, v8.11 thêm Phụ lục F và điền Bảng 3.1 (2026-12-20). Mọi hạng mục Phase 6 đã xong, chờ chủ dự án chấp nhận các phiên bản luận văn. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
+**Trạng thái: Hoàn thành ngày 2026-12-21.** Cả ba tiêu chí đã đạt trên 338 CV phát triển của cvds-v2; tập test khóa chưa được mở. Bảng 3.5: Tầng 2 tốt nhất (XLM-R, đầu ra CORAL) đạt macro-F1 0,44 trên năm nhóm học được và QWK 0,32, thấp hơn Tầng 0 và Tầng 1; lần chạy đầu ngày 2026-12-17 lộ ra lỗi khởi tạo bias đầu ra, đã sửa, và lần chạy lại ngày 2026-12-19 cho bảng này. Bảng 3.6: Tầng 3 (DeepSeek V4.1 Flash bản 1017, zero-shot) đạt 0,69 và 0,83, vượt mọi tầng. Chênh lệch giữa các tầng có CI 95% bootstrap ghép cặp. Model card cho `xlmr-coral` ở Phụ lục G.1. Chủ dự án chấp nhận các quyết định của phase (siêu tham số Tầng 2 cố định, không augmentation, zero-shot đại diện Tầng 3, báo cáo Tầng 3 trên test có và không có 3 CV nguồn ví dụ, giữ cvds-v2) và luận văn v8.6–v8.11 (§3.5, §3.6, Phụ lục E, F, G, Bảng 3.1). Cả bốn job [CI trên GitHub](https://github.com/vulang/ai-competency-assessment/actions/runs/50772711276) đều đạt cho commit `bdc31c0` của PR #10. Chi tiết: [phase-6-progress.md](phase-6-progress.md).
 
 **Liên hệ luận văn:** §1.5.3, §1.5.6–1.5.7, §2.8, §2.9, §2.14, §3.5, §3.6, Phụ lục E, F, G.
 
 **Công việc — Tầng 2**
 
-- [ ] Mô hình `vinai/phobert-base` (ưu tiên) và `xlm-roberta-base` (đối sánh khi CV song ngữ nhiều): encoder chung + **7 đầu ra thứ bậc**, mỗi đầu ra có 3 ngưỡng tích lũy; loss BCE theo ngưỡng hoặc CORAL/CORN (`coral-pytorch`); ràng buộc đơn điệu.
-- [ ] Văn bản dài: mã hóa theo section hoặc cửa sổ trượt (PhoBERT giới hạn 256 token), sau đó tổng hợp bằng mean/max pooling hoặc attention pooling; tùy chọn thêm embedding loại section.
-- [ ] Mất cân bằng: class weight, focal loss, augmentation có kiểm soát (chỉ trên train), CV tổng hợp gắn cờ.
-- [ ] **Áp dụng cổng cỡ mẫu (§2.14):** N < 150 thì chỉ đóng băng encoder và huấn luyện head; 150 ≤ N < 400 thì fine-tune có regularization và repeated k-fold; N ≥ 400 thì so sánh đầy đủ và mở test một lần.
-- [ ] Ablation (§3.5): thứ bậc vs danh định; section vs cắt đầu; có/không augmentation hoặc class weight; vẽ learning curve.
-- [ ] Attribution: Integrated Gradients (Captum) ở mức token/đoạn; không coi attention là lời giải thích.
-- [ ] Ghi lại checkpoint, seed, learning rate, batch size, epoch, tiêu chí early stopping vào MLflow, và tạo **model card** (Phụ lục G).
+- [x] Mô hình `vinai/phobert-base` (ưu tiên) và `xlm-roberta-base` (đối sánh khi CV song ngữ nhiều): encoder chung + **7 đầu ra thứ bậc**, mỗi đầu ra có 3 ngưỡng tích lũy; loss BCE theo ngưỡng hoặc CORAL/CORN (`coral-pytorch`); ràng buộc đơn điệu. — *`research/tier2.py`; CORAL viết trực tiếp bằng PyTorch, không dùng `coral-pytorch`; ngưỡng có ít hơn 3 ví dụ ở một phía không được học.*
+- [x] Văn bản dài: mã hóa theo section hoặc cửa sổ trượt (PhoBERT giới hạn 256 token), sau đó tổng hợp bằng mean/max pooling hoặc attention pooling; tùy chọn thêm embedding loại section. — *Mặc định mã hóa theo section, lấy trung bình vector token đầu của mọi cửa sổ; cắt đầu và cửa sổ trượt là ablation. Không dùng embedding loại section.*
+- [x] Mất cân bằng: class weight, focal loss, augmentation có kiểm soát (chỉ trên train), CV tổng hợp gắn cờ. — *Trọng số lớp cân bằng theo ngưỡng, ablation không trọng số lớp. Chủ dự án chấp nhận ngày 2026-12-20 không dùng focal loss, augmentation hay CV tổng hợp.*
+- [x] **Áp dụng cổng cỡ mẫu (§2.14):** N < 150 thì chỉ đóng băng encoder và huấn luyện head; 150 ≤ N < 400 thì fine-tune có regularization và repeated k-fold; N ≥ 400 thì so sánh đầy đủ và mở test một lần. — *N = 394: fine-tune có regularization và repeated k-fold; encoder đóng băng là ablation; tập test chưa mở.*
+- [x] Ablation (§3.5): thứ bậc vs danh định; section vs cắt đầu; có/không augmentation hoặc class weight; vẽ learning curve. — *Bảy cấu hình của Bảng 3.5, so sánh ghép cặp trong `research/compare.py`; learning curve 25–100% trên seed 11.*
+- [x] Attribution: Integrated Gradients (Captum) ở mức token/đoạn; không coi attention là lời giải thích. — *Viết trực tiếp (không dùng Captum), có kiểm tra tính đầy đủ trong phạm vi 5%.*
+- [x] Ghi lại checkpoint, seed, learning rate, batch size, epoch, tiêu chí early stopping vào MLflow, và tạo **model card** (Phụ lục G). — *Cấu hình, `environment.json` và MLflow cho mỗi lần chạy; không lưu checkpoint vì không mô hình nào được dùng tiếp (Phụ lục F, G.1).*
 
 **Công việc — Tầng 3**
 
-- [ ] Prompt gồm định nghĩa 7 nhóm, rubric 4 mức, quy tắc mức 0 và **JSON schema** (`level`, `rationale_span`, `confidence`, `missing_indicators` cho từng nhóm), dùng structured output nếu provider hỗ trợ. Lưu ở Phụ lục E.
-- [ ] Zero-shot và few-shot, trong đó ví dụ few-shot **chỉ lấy từ train**.
-- [ ] Chạy lặp k lần với temperature thấp để đo độ ổn định; ghi tỷ lệ JSON hợp lệ, token, chi phí và độ trễ (Bảng 3.6).
-- [ ] **Kiểm tra span bịa:** mọi `rationale_span` phải khớp (gần đúng) với văn bản CV; span không khớp bị đánh dấu là hallucination và báo cáo riêng.
-- [ ] Guard: chỉ gửi **văn bản đã khử PII**; có test chặn gửi nếu văn bản chưa qua bước khử định danh. Dùng lại `openai_helper.py` (OpenAI API hoặc vLLM tự host).
+- [x] Prompt gồm định nghĩa 7 nhóm, rubric 4 mức, quy tắc mức 0 và **JSON schema** (`level`, `rationale_span`, `confidence`, `missing_indicators` cho từng nhóm), dùng structured output nếu provider hỗ trợ. Lưu ở Phụ lục E. — *Prompt `tier3-v1` mang quy tắc của sổ tay v4, chế độ JSON; Phụ lục E.3.*
+- [x] Zero-shot và few-shot, trong đó ví dụ few-shot **chỉ lấy từ train**. — *3 ví dụ từ các fold huấn luyện của chính CV.*
+- [x] Chạy lặp k lần với temperature thấp để đo độ ổn định; ghi tỷ lệ JSON hợp lệ, token, chi phí và độ trễ (Bảng 3.6). — *3 lần mỗi chế độ, temperature 0,2.*
+- [x] **Kiểm tra span bịa:** mọi `rationale_span` phải khớp (gần đúng) với văn bản CV; span không khớp bị đánh dấu là hallucination và báo cáo riêng. — *0,4–0,5% trích dẫn bịa, báo cáo ở §3.6.*
+- [x] Guard: chỉ gửi **văn bản đã khử PII**; có test chặn gửi nếu văn bản chưa qua bước khử định danh. Dùng lại `openai_helper.py` (OpenAI API hoặc vLLM tự host). — *`research/tier3.py` dùng client LLM của bước gán nhãn (`annotation/llm.py`) thay cho `openai_helper.py`; lần chạy từ chối CV còn định danh và mô hình đã gán nhãn bộ dữ liệu, có test.*
 
 **Tiêu chí hoàn thành:** sinh được **Bảng 3.5, 3.6**; chênh lệch giữa các tầng có kèm CI; model card cho mô hình tốt nhất của Tầng 2.
 
