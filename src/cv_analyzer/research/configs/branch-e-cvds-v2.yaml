@@ -1,0 +1,139 @@
+# Branch E on cvds-v2 (Phase 7): Rule + BIO span extraction & semantic indicator matching (thesis §2.10, §3.7).
+# Full neural run executes on the RTX 5070 Ti PC:
+#   PYTHONPATH=src python -m cv_analyzer.research.branch_e src/cv_analyzer/research/configs/branch-e-cvds-v2.yaml
+# Resume an interrupted run: add --resume data/cv-private/runs/<run>. Relative paths are from repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+framework:
+  seed: data/frameworks/cv-v1.yaml
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+tier0:
+  lexicon: data/dictionary/cv-lexicon-v1.yaml
+branch_e:
+  indicator_language: bilingual
+  include_weak_rule_spans: true
+  expert_sample_size: 48
+  # Quantile threshold candidates searched inside each training fold (encoder-scale-invariant, leak-free OOF).
+  threshold_quantiles: [0.30, 0.45, 0.60, 0.72, 0.82, 0.90]
+  bio:
+    encoders:
+      phobert:
+        checkpoint: vinai/phobert-base
+        revision: ce23bbd954438fd5299906435183a8f9c93d009a
+        licence: MIT
+        max_length: 256
+        segment: true
+      xlmr:
+        checkpoint: FacebookAI/xlm-roberta-base
+        revision: e73636d4f797dec63c3081bb6ed5c7b0bb3f2089
+        licence: MIT
+        max_length: 512
+        segment: false
+    training:
+      lr: 3.0e-5
+      head_lr: 1.0e-3
+      weight_decay: 0.01
+      warmup: 0.1
+      epochs: 15
+      patience: 4
+      stop_folds: 7
+      batch_windows: 16
+      max_windows: 16
+      dropout: 0.1
+      grad_clip: 1.0
+      max_class_weight: 6.0
+      prob_threshold: 0.5
+      min_span_chars: 8
+  bi_encoders:
+    bge-m3:
+      checkpoint: BAAI/bge-m3
+      licence: MIT
+      pooling: cls
+      max_length: 256
+      batch_size: 32
+    multilingual-e5:
+      checkpoint: intfloat/multilingual-e5-base
+      licence: MIT
+      pooling: mean
+      max_length: 256
+      query_prefix: "query: "
+      passage_prefix: "passage: "
+      batch_size: 32
+    vi-bi-encoder:
+      checkpoint: bkai-foundation-models/vietnamese-bi-encoder
+      licence: Apache-2.0
+      pooling: mean
+      max_length: 256
+      segment: true
+      indicator_language: vi
+      batch_size: 32
+  rerankers:
+    bge-reranker-v2-m3:
+      checkpoint: BAAI/bge-reranker-v2-m3
+      licence: Apache-2.0
+      max_length: 384
+      batch_size: 32
+  matching:
+    top_k: 8
+    rerank_top_k: 6
+    rerank_weight: 0.75
+    match_threshold: 0.52
+    list_penalty: 0.45
+    rule_boost: 0.08
+    diversity_bonus: 0.05
+    level_thresholds: {1: 0.52, 2: 0.62, 3: 0.72}
+    min_indicators_per_level: {1: 1, 2: 1, 3: 1}
+    require_scope_for_advanced: true
+    max_indicators_per_span: 2
+  primary_variant: hybrid-xlmr-bge-m3-rerank
+  variants:
+    rule-bge-m3:
+      label: Luật Tầng 0 + BGE-M3
+      extractor: rule
+      bi_encoder: bge-m3
+      reranker: null
+    rule-bge-m3-rerank:
+      label: Luật Tầng 0 + BGE-M3 + Reranker
+      extractor: rule
+      bi_encoder: bge-m3
+      reranker: bge-reranker-v2-m3
+    rule-e5-rerank:
+      label: Luật Tầng 0 + Multilingual-E5 + Reranker
+      extractor: rule
+      bi_encoder: multilingual-e5
+      reranker: bge-reranker-v2-m3
+    rule-vi-bi-rerank:
+      label: Luật Tầng 0 + Vietnamese Bi-Encoder + Reranker
+      extractor: rule
+      bi_encoder: vi-bi-encoder
+      reranker: bge-reranker-v2-m3
+    bio-phobert-bge-m3-rerank:
+      label: PhoBERT BIO + BGE-M3 + Reranker
+      extractor: bio
+      bio_encoder: phobert
+      bi_encoder: bge-m3
+      reranker: bge-reranker-v2-m3
+    hybrid-phobert-bge-m3-rerank:
+      label: Luật + PhoBERT BIO + BGE-M3 + Reranker
+      extractor: hybrid
+      bio_encoder: phobert
+      bi_encoder: bge-m3
+      reranker: bge-reranker-v2-m3
+    hybrid-xlmr-bge-m3-rerank:
+      label: Luật + XLM-R BIO + BGE-M3 + Reranker
+      extractor: hybrid
+      bio_encoder: xlmr
+      bi_encoder: bge-m3
+      reranker: bge-reranker-v2-m3
+output: data/cv-private/runs
+mlflow:
+  database: data/cv-private/mlflow.db
+  artifacts: data/cv-private/mlruns
+  experiment: branch-e
