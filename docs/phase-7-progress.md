@@ -165,6 +165,16 @@ PYTHONPATH=src PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   --resume data/cv-private/runs/<run> 2>&1 | tee -a ~/branch-e-resume.log
 ```
 
+To rerun Step 2–3 (e.g. after updating span length filters or supervised indicator matching) while reusing the
+50 already-trained BIO folds from a previous run (~1–2 minutes on the RTX 5070 Ti):
+
+```bash
+PYTHONPATH=src PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+  python -m cv_analyzer.research.branch_e src/cv_analyzer/research/configs/branch-e-cvds-v2.yaml \
+  --reuse-bio-from data/cv-private/runs/20261222T095358Z-47de9a51 \
+  2>&1 | tee -a ~/branch-e-step2-$(date +%Y%m%d-%H%M).log
+```
+
 ### 5. Copy results back to the Mac
 
 **Mac:**

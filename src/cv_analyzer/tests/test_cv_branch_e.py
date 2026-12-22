@@ -293,3 +293,32 @@ def test_branch_e_end_to_end_and_review_scoring(tmp_path):
     res["expert_review"] = scored
     tbl = branch_e.table_3_7(res, "hybrid-tiny")
     assert "80.0%" in tbl and "Precision span" in tbl
+
+    # Verify filter_spans drops single-word fragments and reuse_bio_from + supervised matcher works without retraining.
+    frags = [
+        indicators.CandidateSpan(0, 9, "analysts.", "SUMMARY", "bio"),
+        indicators.CandidateSpan(0, 8, "Semantic", "SUMMARY", "bio"),
+        indicators.CandidateSpan(0, 48, "Built data pipeline cleaning missing values.", "EXPERIENCE", "bio"),
+    ]
+    kept = indicators.filter_spans(frags, min_chars=20, min_words=3)
+    assert [s.text for s in kept] == ["Built data pipeline cleaning missing values."]
+
+    cfg_sup = json.loads(json.dumps(cfg))
+    cfg_sup["branch_e"]["variants"]["hybrid-tiny-sup"] = {
+        "label": "Hybrid + supervised", "extractor": "hybrid", "matcher": "supervised",
+        "bio_encoder": "tiny-bio", "bi_encoder": "tiny-bi", "reranker": None,
+    }
+    cfg_sup["branch_e"]["primary_variant"] = "hybrid-tiny-sup"
+    run_dir2 = tmp_path / "run2"
+    run_dir2.mkdir()
+    res2 = branch_e.run_branch_e(
+        dev, cfg_sup, run_dir=run_dir2,
+        bio_encoders=None,  # proves cached BIO folds are reused without even needing the BIO encoder!
+        bi_encoders={"tiny-bi": bi_enc},
+        rerankers={"tiny-rr": rr},
+        reuse_bio_from=run_dir,
+        device=torch.device("cpu"),
+    )
+    assert res2["bio_stats"]["tiny-bio"]["reused_from"] == run_dir.name
+    assert "bi_plus_supervised_oof" in res2["indicator_retrieval"]["tiny-bi"]
+    assert "hybrid-tiny-sup" in res2["variants"]

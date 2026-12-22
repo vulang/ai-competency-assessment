@@ -55,8 +55,10 @@ from .indicators import (
     Indicator,
     MemoryIndicatorStore,
     QdrantIndicatorStore,
+    SupervisedIndicatorMatcher,
     catalog,
     cue_types_for,
+    filter_spans,
     infer_levels,
     match_spans,
 )
@@ -233,7 +235,8 @@ def decode_bio_spans(
     lexicon: tier0.Lexicon,
     *,
     prob_threshold: float = 0.5,
-    min_chars: int = 8,
+    min_chars: int = 20,
+    min_words: int = 3,
     merge_gap: int = 4,
 ) -> list[CandidateSpan]:
     """Decode predicted BIO probabilities back to CandidateSpans with exact offsets in record['text']."""
@@ -293,7 +296,7 @@ def decode_bio_spans(
     result: list[CandidateSpan] = []
     for s, e, scores in merged:
         snippet = text[s:e].strip()
-        if len(snippet) < min_chars:
+        if len(snippet) < min_chars or len(snippet.split()) < min_words:
             continue
         sec = next((sec["label"] for sec in reversed(sections) if sec["start"] <= s), "UNKNOWN")
         cues = lexicon.kinds(snippet)
@@ -669,19 +672,36 @@ def evaluate_indicator_retrieval(
     rerank_top_k: int = 8,
     rerank_weight: float = 0.75,
     indicator_language: str = "bilingual",
+    splits: list[tuple[np.ndarray, np.ndarray]] | None = None,
+    indicators_list: list[Indicator] | None = None,
+    indicator_embs: np.ndarray | None = None,
+    lexicon: tier0.Lexicon | None = None,
 ) -> dict[str, Any]:
     """Evaluate Step 2 semantic matching directly on the gold spans (each has a gold indicator code)."""
     span_texts: list[str] = []
+    span_objs: list[CandidateSpan] = []
+    span_doc_idx: list[int] = []
     gold_codes: list[str] = []
     gold_groups: list[str] = []
-    for record in records:
+    for d_idx, record in enumerate(records):
         text = record.get("text") or ""
         for group in GROUPS:
             for sp in (record.get("gold") or {}).get(group, {}).get("spans") or []:
                 code = sp.get("indicator")
-                snippet = text[int(sp["start"]):int(sp["end"])].strip()
+                s, e = int(sp["start"]), int(sp["end"])
+                snippet = text[s:e].strip()
                 if code and snippet:
+                    sec = sp.get("section") or "UNKNOWN"
+                    cues = lexicon.kinds(snippet) if lexicon else {}
+                    strong = sec not in lexicon.list_sections if lexicon else True
+                    r_lvls = tier0._levels(cues, ("action" in cues) and strong) if (lexicon and cues) else {}
                     span_texts.append(snippet)
+                    span_objs.append(CandidateSpan(
+                        start=s, end=e, text=snippet, section=sec, source="gold",
+                        strong=strong, cues=cues, cue_types=cue_types_for(cues),
+                        rule_groups={g: lvl for g, lvl in r_lvls.items() if lvl > 0},
+                    ))
+                    span_doc_idx.append(d_idx)
                     gold_codes.append(code)
                     gold_groups.append(group)
     if not span_texts:
@@ -736,6 +756,66 @@ def evaluate_indicator_retrieval(
     out: dict[str, Any] = {"spans": len(span_texts), "bi_encoder": _score_rankings(False)}
     if reranker is not None:
         out["bi_plus_reranker"] = _score_rankings(True)
+
+    # OOF supervised indicator ranking on the same gold spans (strictly fit on train_idx docs per fold).
+    if splits is not None and indicators_list is not None and indicator_embs is not None:
+        code_to_idx = {ind.code: i for i, ind in enumerate(indicators_list)}
+        doc_arr = np.array(span_doc_idx)
+        r1 = r3 = r5 = grp1 = 0
+        mrr = 0.0
+        n_eval = 0
+        for train_docs, test_docs in splits:
+            tr_mask = np.isin(doc_arr, train_docs)
+            te_mask = np.isin(doc_arr, test_docs)
+            tr_idx = np.where(tr_mask)[0]
+            te_idx = np.where(te_mask)[0]
+            if len(tr_idx) == 0 or len(te_idx) == 0:
+                continue
+            y_grp = np.zeros((len(tr_idx), len(GROUPS)), dtype=int)
+            y_ind = []
+            for k, si in enumerate(tr_idx):
+                y_grp[k, GROUPS.index(gold_groups[si])] = 1
+                y_ind.append(code_to_idx.get(gold_codes[si]))
+            matcher = SupervisedIndicatorMatcher(indicators_list, indicator_embs)
+            matcher.fit([span_objs[si] for si in tr_idx], embs[tr_idx], y_grp, y_ind)
+
+            X_te, cos_te = matcher._features([span_objs[si] for si in te_idx], embs[te_idx])
+            g_probs = np.zeros((len(te_idx), len(GROUPS)), dtype=np.float32)
+            for gi, g in enumerate(GROUPS):
+                kind, mod = matcher._group_models.get(g, ("constant", 0.0))
+                g_probs[:, gi] = float(mod) if kind == "constant" else mod.predict_proba(X_te)[:, 1]
+            ind_probs = np.zeros((len(te_idx), len(indicators_list)), dtype=np.float32)
+            if matcher._ind_clf is not None and len(matcher._ind_classes) > 0:
+                ind_probs[:, matcher._ind_classes] = matcher._ind_clf.predict_proba(X_te)
+
+            for k, si in enumerate(te_idx):
+                scored = []
+                for idx_i, ind in enumerate(indicators_list):
+                    gi = GROUPS.index(ind.group)
+                    sc = float(g_probs[k, gi]) * (0.65 * float(ind_probs[k, idx_i]) + 0.35 * max(0.0, float(cos_te[k, idx_i])))
+                    scored.append((ind, sc))
+                scored.sort(key=lambda x: x[1], reverse=True)
+                codes = [ind.code for ind, _ in scored]
+                target, t_group = gold_codes[si], gold_groups[si]
+                if codes[0] == target:
+                    r1 += 1
+                if target in codes[:3]:
+                    r3 += 1
+                if target in codes[:5]:
+                    r5 += 1
+                if scored[0][0].group == t_group:
+                    grp1 += 1
+                if target in codes:
+                    mrr += 1.0 / (codes.index(target) + 1)
+                n_eval += 1
+        if n_eval:
+            out["bi_plus_supervised_oof"] = {
+                "recall_at_1": round(r1 / n_eval, 4),
+                "recall_at_3": round(r3 / n_eval, 4),
+                "recall_at_5": round(r5 / n_eval, 4),
+                "mrr": round(mrr / n_eval, 4),
+                "group_acc_at_1": round(grp1 / n_eval, 4),
+            }
     return out
 
 
@@ -999,6 +1079,104 @@ def table_3_7(result: dict, primary_variant: str) -> str:
 
 # --- Main runner ---
 
+def _gold_span_records(records: list[dict], lexicon: tier0.Lexicon) -> list[list[tuple[CandidateSpan, str, str]]]:
+    """Per document, list of (CandidateSpan, group, indicator_code) for every gold span."""
+    out = []
+    for rec in records:
+        text = rec.get("text") or ""
+        items = []
+        for g in GROUPS:
+            for sp in (rec.get("gold") or {}).get(g, {}).get("spans") or []:
+                s, e = int(sp["start"]), int(sp["end"])
+                snippet = text[s:e].strip()
+                code = sp.get("indicator")
+                if not snippet or not code:
+                    continue
+                sec = sp.get("section") or "UNKNOWN"
+                cues = lexicon.kinds(snippet)
+                strong = sec not in lexicon.list_sections
+                r_lvls = tier0._levels(cues, ("action" in cues) and strong) if cues else {}
+                items.append((
+                    CandidateSpan(
+                        start=s, end=e, text=snippet, section=sec, source="gold",
+                        strong=strong, cues=cues, cue_types=cue_types_for(cues),
+                        rule_groups={grp: lvl for grp, lvl in r_lvls.items() if lvl > 0},
+                    ),
+                    g,
+                    code,
+                ))
+        out.append(items)
+    return out
+
+
+def _fit_fold_supervised_matcher(
+    train_idx: np.ndarray,
+    gold_per_doc: list[list[tuple[CandidateSpan, str, str]]],
+    doc_spans: list[list[CandidateSpan]],
+    text_to_vec: dict[str, np.ndarray],
+    indicators: list[Indicator],
+    indicator_embs: np.ndarray,
+    *,
+    C: float = 1.0,
+) -> SupervisedIndicatorMatcher:
+    """Fit SupervisedIndicatorMatcher strictly on training-fold gold spans + negative extracted spans."""
+    code_to_idx = {ind.code: i for i, ind in enumerate(indicators)}
+    train_spans: list[CandidateSpan] = []
+    train_vecs: list[np.ndarray] = []
+    group_rows: list[list[int]] = []
+    ind_targets: list[int | None] = []
+
+    for doc_pos in train_idx:
+        idx = int(doc_pos)
+        g_items = gold_per_doc[idx]
+        g_intervals = [(sp.start, sp.end) for sp, _, _ in g_items]
+
+        # Positive examples from gold spans (exact expert/gold supervision).
+        for sp, grp, code in g_items:
+            vec = text_to_vec.get(sp.text)
+            if vec is None:
+                continue
+            train_spans.append(sp)
+            train_vecs.append(vec)
+            row = [0] * len(GROUPS)
+            row[GROUPS.index(grp)] = 1
+            group_rows.append(row)
+            ind_targets.append(code_to_idx.get(code))
+
+        # Hard negatives + overlapping extracted positives so the matcher adapts to Step 1 boundaries.
+        for sp in doc_spans[idx]:
+            vec = text_to_vec.get(sp.text)
+            if vec is None:
+                continue
+            overlaps = [(span_iou((sp.start, sp.end), (gsp.start, gsp.end)), grp, code)
+                        for gsp, grp, code in g_items]
+            max_ov = max((o[0] for o in overlaps), default=0.0)
+            if max_ov < 0.2:
+                # Clear negative span -> teaches the matcher to reject non-evidence & shortcuts.
+                train_spans.append(sp)
+                train_vecs.append(vec)
+                group_rows.append([0] * len(GROUPS))
+                ind_targets.append(None)
+            elif max_ov >= 0.45:
+                row = [0] * len(GROUPS)
+                best_code = None
+                best_ov = 0.0
+                for ov, grp, code in overlaps:
+                    if ov >= 0.45:
+                        row[GROUPS.index(grp)] = 1
+                        if ov > best_ov:
+                            best_ov, best_code = ov, code
+                train_spans.append(sp)
+                train_vecs.append(vec)
+                group_rows.append(row)
+                ind_targets.append(code_to_idx.get(best_code) if best_code else None)
+
+    matcher = SupervisedIndicatorMatcher(indicators, indicator_embs, C=C)
+    if train_spans:
+        matcher.fit(train_spans, np.vstack(train_vecs), np.array(group_rows, dtype=int), ind_targets)
+    return matcher
+
+
 def run_branch_e(
     dev: DevSet,
     config: dict,
@@ -1007,6 +1185,7 @@ def run_branch_e(
     bio_encoders: dict[str, tier2.Encoder] | None = None,
     bi_encoders: dict[str, BiEncoder] | None = None,
     rerankers: dict[str, CrossEncoder] | None = None,
+    reuse_bio_from: Path | None = None,
     device: torch.device | None = None,
 ) -> dict:
     """Execute Branch E variants over repeated stratified group k-fold with fold-level caching/resume."""
@@ -1020,27 +1199,43 @@ def run_branch_e(
     splits = repeated_folds(dev.labels, dev.groups, ev_cfg["folds"], ev_cfg["seeds"])
     f_hash = fold_sha256(splits, dev.ids)
 
-    # Precompute rule spans once per document.
+    # Precompute rule spans and gold spans once per document.
     include_weak = bool(config["branch_e"].get("include_weak_rule_spans", True))
     doc_rule_spans = [rule_spans(rec, lexicon, include_weak=include_weak) for rec in dev.records]
+    gold_per_doc = _gold_span_records(dev.records, lexicon)
 
     # Step 1 BIO out-of-fold span extraction per configured BIO encoder (with fold-level checkpointing).
     bio_cfg = config["branch_e"].get("bio") or {}
     bio_specs = bio_cfg.get("encoders") or {}
     bio_train_cfg = bio_cfg.get("training") or {}
+    min_span_chars = int(bio_train_cfg.get("min_span_chars", 20))
+    min_span_words = int(bio_train_cfg.get("min_span_words", 3))
     bio_oof: dict[str, list[list[list[CandidateSpan]]]] = {}
     bio_stats: dict[str, dict[str, Any]] = {}
 
     folds_dir = run_dir / "folds"
     folds_dir.mkdir(parents=True, exist_ok=True)
+    reuse_folds_dir = (reuse_bio_from / "folds") if reuse_bio_from is not None else None
 
     for enc_name, enc_spec in bio_specs.items():
-        encoder = (bio_encoders or {}).get(enc_name) or tier2.load_encoder(enc_name, enc_spec)
-        max_len = int(enc_spec.get("max_length", 256))
-        max_win = int(bio_train_cfg.get("max_windows", 16))
-        doc_windows = [tokenize_for_bio(rec, encoder, max_len, max_win) for rec in dev.records]
-        _, _, pad = encoder.special
         n_repeats = int(enc_spec.get("repeats") or len(ev_cfg["seeds"]))
+        # Check whether all required folds are already cached (either locally or in reuse_bio_from).
+        all_cached = all(
+            (folds_dir / f"bio_{enc_name}_s{ev_cfg['seeds'][r]}_f{f_idx}.json").exists()
+            or (reuse_folds_dir is not None and (reuse_folds_dir / f"bio_{enc_name}_s{ev_cfg['seeds'][r]}_f{f_idx}.json").exists())
+            for r in range(n_repeats)
+            for f_idx in range(len(splits[r]))
+        )
+        encoder = None
+        doc_windows = None
+        pad = 0
+        if not all_cached:
+            encoder = (bio_encoders or {}).get(enc_name) or tier2.load_encoder(enc_name, enc_spec)
+            max_len = int(enc_spec.get("max_length", 256))
+            max_win = int(bio_train_cfg.get("max_windows", 16))
+            doc_windows = [tokenize_for_bio(rec, encoder, max_len, max_win) for rec in dev.records]
+            _, _, pad = encoder.special
+
         per_repeat_spans: list[list[list[CandidateSpan]]] = []
         fold_times: list[float] = []
 
@@ -1048,16 +1243,22 @@ def run_branch_e(
             seed = ev_cfg["seeds"][r]
             repeat_spans: list[list[CandidateSpan]] = [[] for _ in dev.records]
             for f_idx, (train_idx, test_idx) in enumerate(splits[r]):
-                cache_path = folds_dir / f"bio_{enc_name}_s{seed}_f{f_idx}.json"
-                if cache_path.exists():
-                    saved = json.loads(cache_path.read_text(encoding="utf-8"))
+                fname = f"bio_{enc_name}_s{seed}_f{f_idx}.json"
+                cache_path = folds_dir / fname
+                src_path = cache_path if cache_path.exists() else (
+                    (reuse_folds_dir / fname) if reuse_folds_dir is not None and (reuse_folds_dir / fname).exists() else None
+                )
+                if src_path is not None:
+                    saved = json.loads(src_path.read_text(encoding="utf-8"))
                     if saved.get("ids") != [dev.ids[i] for i in test_idx]:
-                        raise ValueError(f"{cache_path} holds other documents than fold {f_idx}")
+                        raise ValueError(f"{src_path} holds other documents than fold {f_idx}")
                     for doc_pos, raw_list in zip(test_idx, saved["spans"]):
-                        repeat_spans[int(doc_pos)] = [CandidateSpan(**item) for item in raw_list]
+                        loaded_sp = [CandidateSpan(**item) for item in raw_list]
+                        repeat_spans[int(doc_pos)] = filter_spans(loaded_sp, min_chars=min_span_chars, min_words=min_span_words)
                     fold_times.append(float(saved.get("seconds", 0.0)))
                     continue
 
+                assert encoder is not None and doc_windows is not None
                 t0 = time.perf_counter()
                 tier2.seed_everything(seed * 100 + f_idx)
                 stop_splits = folds(dev.labels[train_idx], dev.groups[train_idx],
@@ -1083,7 +1284,8 @@ def run_branch_e(
                         probs[int(doc_pos)],
                         lexicon,
                         prob_threshold=float(bio_train_cfg.get("prob_threshold", 0.5)),
-                        min_chars=int(bio_train_cfg.get("min_span_chars", 8)),
+                        min_chars=min_span_chars,
+                        min_words=min_span_words,
                     )
                     repeat_spans[int(doc_pos)] = spans_doc
                     serialized_spans.append([s.__dict__ for s in spans_doc])
@@ -1105,7 +1307,13 @@ def run_branch_e(
 
             per_repeat_spans.append(repeat_spans)
         bio_oof[enc_name] = per_repeat_spans
-        bio_stats[enc_name] = {"repeats": n_repeats, "mean_fold_seconds": round(float(np.mean(fold_times)), 2) if fold_times else 0.0}
+        bio_stats[enc_name] = {
+            "repeats": n_repeats,
+            "reused_from": str(reuse_bio_from.name) if reuse_bio_from is not None and all_cached else None,
+            "min_span_chars": min_span_chars,
+            "min_span_words": min_span_words,
+            "mean_fold_seconds": round(float(np.mean(fold_times)), 2) if fold_times else 0.0,
+        }
 
     # Step 2: Load bi-encoders, index indicators, evaluate gold indicator retrieval, and match spans per variant.
     be_cfg = config["branch_e"]
@@ -1121,6 +1329,8 @@ def run_branch_e(
     indicator_embs: dict[str, np.ndarray] = {}
     loaded_rr: dict[str, CrossEncoder] = {}
     retrieval_eval: dict[str, dict[str, Any]] = {}
+    # Cache text -> embedding per bi-encoder across all variants for speed.
+    text_embed_cache: dict[str, dict[str, np.ndarray]] = {}
 
     for rr_name, rr_spec in rr_specs.items():
         loaded_rr[rr_name] = (rerankers or {}).get(rr_name) or CrossEncoder.from_spec(rr_name, rr_spec, device=device)
@@ -1130,6 +1340,7 @@ def run_branch_e(
         lang_i = bi_spec.get("indicator_language", default_ind_lang)
         loaded_bi[bi_name] = bi
         bi_langs[bi_name] = lang_i
+        text_embed_cache[bi_name] = {}
         ind_texts = [ind.render(lang_i) for ind in indicators]
         embs = bi.encode(ind_texts, kind="passage")
         store = MemoryIndicatorStore()
@@ -1143,7 +1354,20 @@ def run_branch_e(
             rerank_top_k=int(base_match["rerank_top_k"]),
             rerank_weight=float(base_match["rerank_weight"]),
             indicator_language=default_ind_lang,
+            splits=splits[0],
+            indicators_list=indicators,
+            indicator_embs=embs,
+            lexicon=lexicon,
         )
+
+    def _embed_texts(bi_name: str, texts: list[str]) -> dict[str, np.ndarray]:
+        cache = text_embed_cache[bi_name]
+        missing = sorted({t for t in texts if t and t not in cache})
+        if missing:
+            vecs = loaded_bi[bi_name].encode(missing, kind="query")
+            for t, v in zip(missing, vecs):
+                cache[t] = v
+        return cache
 
     # Evaluate Tier 0 as baseline reference (consistent with Phase 5 & Phase 6).
     t0_levels, t0_conf = tier0.predict(dev.records, lexicon)
@@ -1158,18 +1382,19 @@ def run_branch_e(
     for v_name, v_spec in be_cfg["variants"].items():
         t_start = time.perf_counter()
         extractor = v_spec.get("extractor", "hybrid")  # "rule", "bio", "hybrid"
+        matcher_kind = v_spec.get("matcher", "zero_shot")  # "zero_shot" or "supervised"
         bio_name = v_spec.get("bio_encoder")
         bi_name = v_spec["bi_encoder"]
         rr_name = v_spec.get("reranker")
         v_params = {**base_match, **(v_spec.get("matching") or {})}
-        # Collect candidate matches at threshold 0.0 so quantile-based fold tuning works for any encoder scale.
         loose_params = {**v_params, "match_threshold": 0.0}
 
-        bi = loaded_bi[bi_name]
         store = stores[bi_name]
         rr = loaded_rr.get(rr_name) if rr_name else None
 
-        n_repeats = 1 if extractor == "rule" else len(bio_oof[bio_name])
+        n_repeats = 1 if (extractor == "rule" and matcher_kind == "zero_shot") else (
+            len(ev_cfg["seeds"]) if extractor == "rule" else len(bio_oof[bio_name])
+        )
         all_levels = np.zeros((n_repeats, len(dev.records), len(GROUPS)), dtype=int)
         all_conf = np.zeros((n_repeats, len(dev.records), len(GROUPS)), dtype=float)
         ev_metrics_per_repeat = []
@@ -1177,7 +1402,6 @@ def run_branch_e(
         first_repeat_outputs: list[dict[str, dict[str, Any]]] = []
 
         for r in range(n_repeats):
-            # Build candidate spans per doc for this repeat.
             if extractor == "rule":
                 doc_spans = doc_rule_spans
             elif extractor == "bio":
@@ -1185,27 +1409,57 @@ def run_branch_e(
             else:
                 doc_spans = [merge_candidate_spans(b, rl) for b, rl in zip(bio_oof[bio_name][r], doc_rule_spans)]
 
-            # Embed all unique span texts once per repeat for speed.
-            unique_texts = sorted({sp.text for spans in doc_spans for sp in spans})
-            text_to_vec = {}
-            if unique_texts:
-                vecs = bi.encode(unique_texts, kind="query")
-                text_to_vec = {t: vecs[i] for i, t in enumerate(unique_texts)}
+            needed = [sp.text for spans in doc_spans for sp in spans]
+            if matcher_kind == "supervised":
+                needed += [sp.text for items in gold_per_doc for sp, _, _ in items]
+            text_to_vec = _embed_texts(bi_name, needed)
 
-            doc_matches: list[list] = []
-            for spans in doc_spans:
-                if not spans:
-                    doc_matches.append([])
-                    continue
-                s_embs = np.vstack([text_to_vec[sp.text] for sp in spans])
-                doc_matches.append(match_spans(spans, s_embs, store, fw_version, reranker=rr,
-                                               params=loose_params, indicator_language=default_ind_lang))
-
-            # Fold-internal threshold tuning & out-of-fold inference.
             repeat_outputs: list[dict[str, dict[str, Any]]] = [{} for _ in dev.records]
             fold_splits = splits[r] if r < len(splits) else splits[0]
-            for train_idx, test_idx in fold_splits:
-                if tune_quantiles:
+
+            if matcher_kind == "supervised":
+                sup_C = float(v_spec.get("supervised_C", 1.0))
+                for train_idx, test_idx in fold_splits:
+                    sup = _fit_fold_supervised_matcher(
+                        train_idx, gold_per_doc, doc_spans, text_to_vec,
+                        indicators, indicator_embs[bi_name], C=sup_C,
+                    )
+                    # Tune threshold on train_idx using supervised probabilities.
+                    tr_matches = [
+                        sup.match(doc_spans[int(i)], np.vstack([text_to_vec[sp.text] for sp in doc_spans[int(i)]]),
+                                  params=loose_params) if doc_spans[int(i)] else []
+                        for i in train_idx
+                    ]
+                    tuned = _tune_thresholds(
+                        tr_matches, [doc_spans[int(i)] for i in train_idx], dev.labels[train_idx],
+                        indicators, v_params, learnable, tune_quantiles,
+                    ) if tune_quantiles else v_params
+                    chosen_thresholds.append(round(float(tuned["match_threshold"]), 4))
+
+                    for doc_pos in test_idx:
+                        idx = int(doc_pos)
+                        spans_i = doc_spans[idx]
+                        if spans_i:
+                            s_embs = np.vstack([text_to_vec[sp.text] for sp in spans_i])
+                            m_list = sup.match(spans_i, s_embs, params=tuned)
+                        else:
+                            m_list = []
+                        inferred = infer_levels(m_list, indicators, spans_i, params=tuned)
+                        repeat_outputs[idx] = inferred
+                        for g_i, g in enumerate(GROUPS):
+                            all_levels[r, idx, g_i] = inferred[g]["level"]
+                            all_conf[r, idx, g_i] = inferred[g]["confidence"]
+            else:
+                doc_matches: list[list] = []
+                for spans in doc_spans:
+                    if not spans:
+                        doc_matches.append([])
+                        continue
+                    s_embs = np.vstack([text_to_vec[sp.text] for sp in spans])
+                    doc_matches.append(match_spans(spans, s_embs, store, fw_version, reranker=rr,
+                                                   params=loose_params, indicator_language=default_ind_lang))
+
+                for train_idx, test_idx in fold_splits:
                     tuned = _tune_thresholds(
                         [doc_matches[int(i)] for i in train_idx],
                         [doc_spans[int(i)] for i in train_idx],
@@ -1214,18 +1468,16 @@ def run_branch_e(
                         v_params,
                         learnable,
                         tune_quantiles,
-                    )
-                else:
-                    tuned = v_params
-                chosen_thresholds.append(round(float(tuned["match_threshold"]), 4))
-                for doc_pos in test_idx:
-                    idx = int(doc_pos)
-                    filtered = [m for m in doc_matches[idx] if m.effective_score >= tuned["match_threshold"]]
-                    inferred = infer_levels(filtered, indicators, doc_spans[idx], params=tuned)
-                    repeat_outputs[idx] = inferred
-                    for g_i, g in enumerate(GROUPS):
-                        all_levels[r, idx, g_i] = inferred[g]["level"]
-                        all_conf[r, idx, g_i] = inferred[g]["confidence"]
+                    ) if tune_quantiles else v_params
+                    chosen_thresholds.append(round(float(tuned["match_threshold"]), 4))
+                    for doc_pos in test_idx:
+                        idx = int(doc_pos)
+                        filtered = [m for m in doc_matches[idx] if m.effective_score >= tuned["match_threshold"]]
+                        inferred = infer_levels(filtered, indicators, doc_spans[idx], params=tuned)
+                        repeat_outputs[idx] = inferred
+                        for g_i, g in enumerate(GROUPS):
+                            all_levels[r, idx, g_i] = inferred[g]["level"]
+                            all_conf[r, idx, g_i] = inferred[g]["confidence"]
 
             ev_metrics_per_repeat.append(evaluate_spans(
                 dev.records,
@@ -1249,7 +1501,6 @@ def run_branch_e(
                                            for g in GROUPS},
                 })
 
-        # Average evidence metrics across repeats.
         ev_avg = {
             key: round(float(np.mean([m[key] for m in ev_metrics_per_repeat])), 4)
             for key in ("precision", "recall", "f1", "conclusion_with_span_rate", "span_iou_f1")
@@ -1263,6 +1514,7 @@ def run_branch_e(
         variants_detail[v_name] = {
             "label": v_spec.get("label", v_name),
             "extractor": extractor,
+            "matcher": matcher_kind,
             "bio_encoder": bio_name,
             "bi_encoder": bi_name,
             "reranker": rr_name,
@@ -1335,14 +1587,14 @@ def _branch_e_details(result: dict) -> str:
         "",
         "## Variant comparison (evidence + inferred levels)",
         "",
-        "| Variant | Extractor | Bi-encoder | Reranker | Span P | Span R | Span F1 | Step1 F1 | ≥1 Span | Macro-F1 (7g) | Macro-F1 (5g) | QWK | Sec/CV |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Variant | Extractor | Matcher | Bi-encoder | Reranker | Span P | Span R | Span F1 | Step1 F1 | ≥1 Span | Macro-F1 (7g) | Macro-F1 (5g) | QWK | Sec/CV |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, info in result["variants"].items():
         ev = info["evidence"]
         m = result["models"][name]["metrics"]
         lines.append(
-            f"| {name} | {info['extractor']} | {info['bi_encoder']} | {info['reranker'] or '—'} | "
+            f"| {name} | {info['extractor']} | {info.get('matcher', 'zero_shot')} | {info['bi_encoder']} | {info['reranker'] or '—'} | "
             f"{ev['precision']:.2f} | {ev['recall']:.2f} | {ev['f1']:.2f} | {ev['step1_f1']:.2f} | "
             f"{ev['conclusion_with_span_rate']*100:.1f}% | {m['macro_f1']['mean']:.2f} | "
             f"{m['macro_f1_learnable']['mean']:.2f} | {m['qwk']['mean']:.2f} | {info['seconds_per_cv']:.3f} |"
@@ -1355,7 +1607,7 @@ def _branch_e_details(result: dict) -> str:
         "|---|---|---|---|---|---|---|",
     ]
     for bi_name, stats in result.get("indicator_retrieval", {}).items():
-        for mode in ("bi_encoder", "bi_plus_reranker"):
+        for mode in ("bi_encoder", "bi_plus_reranker", "bi_plus_supervised_oof"):
             if mode not in stats:
                 continue
             s = stats[mode]
@@ -1457,6 +1709,8 @@ def main() -> None:
     run_parser.add_argument("config", type=Path)
     run_parser.add_argument("--out", type=Path, help="parent directory for the run")
     run_parser.add_argument("--resume", type=Path, help="existing run directory to resume")
+    run_parser.add_argument("--reuse-bio-from", type=Path, default=None,
+                            help="existing Branch E run directory whose cached folds/bio_*.json to reuse")
     run_parser.add_argument("--limit", type=int, help="evaluate only the first N development CVs (smoke test)")
     run_parser.add_argument("--device", default=None)
     args = run_parser.parse_args()
@@ -1483,7 +1737,9 @@ def main() -> None:
 
     env = baselines.environment()
     env["libraries"]["torch"] = torch.__version__
-    result = {"started_at": started.isoformat(), **run_branch_e(dev, config, run_dir=run_dir, device=tier2.pick_device(args.device))}
+    result = {"started_at": started.isoformat(), **run_branch_e(
+        dev, config, run_dir=run_dir, reuse_bio_from=args.reuse_bio_from, device=tier2.pick_device(args.device)
+    )}
 
     (run_dir / "environment.json").write_text(json.dumps(env, indent=2), encoding="utf-8")
     (run_dir / "results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=float), encoding="utf-8")

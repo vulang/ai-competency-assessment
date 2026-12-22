@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 import numpy as np
 import torch
+from sklearn.linear_model import LogisticRegression
 
 from .dataset import GROUPS
 
@@ -426,6 +427,191 @@ DEFAULT_MATCH_PARAMS: dict[str, Any] = {
     "require_scope_for_advanced": True,
     "max_indicators_per_span": 2,
 }
+
+
+def filter_spans(spans: list[CandidateSpan], *, min_chars: int = 20, min_words: int = 3) -> list[CandidateSpan]:
+    """Drop short sub-clause fragments (e.g. single words like 'analysts.' or 'Semantic')."""
+    out = []
+    for sp in spans:
+        txt = sp.text.strip()
+        if len(txt) < min_chars:
+            continue
+        if len(txt.split()) < min_words:
+            continue
+        out.append(sp)
+    return out
+
+
+class SupervisedIndicatorMatcher:
+    """OOF supervised Step 2 matcher learned from training-fold (span, indicator) pairs (thesis §2.10).
+
+    Fits strictly inside each outer training fold:
+    - 7 binary L2 logistic classifiers predicting P(span supports group g) from bi-encoder
+      embeddings, cosine similarities to the 63 indicators, strength/action flags, and Tier 0 cues.
+      Groups with fewer than min_support positive spans in the training fold predict 0.0 (avoiding
+      hallucinated evidence on absent/rare groups like ETHICS).
+    - A regularized indicator classifier over indicators seen >= min_ind_support times in the
+      training fold, blended with zero-shot bi-encoder cosine similarity within each group so even
+      rare indicators remain retrievable.
+    """
+
+    def __init__(
+        self,
+        indicators: list[Indicator],
+        indicator_embeddings: np.ndarray,
+        *,
+        C: float = 1.0,
+        min_support: int = 3,
+        min_ind_support: int = 2,
+        cosine_blend: float = 0.35,
+    ):
+        self.indicators = list(indicators)
+        norms = np.linalg.norm(indicator_embeddings, axis=1, keepdims=True)
+        self.ind_embs = (indicator_embeddings / np.maximum(norms, 1e-12)).astype(np.float32)
+        self.code_to_idx = {ind.code: i for i, ind in enumerate(self.indicators)}
+        self.group_ind_indices = {
+            g: [i for i, ind in enumerate(self.indicators) if ind.group == g] for g in GROUPS
+        }
+        self.C = C
+        self.min_support = min_support
+        self.min_ind_support = min_ind_support
+        self.cosine_blend = cosine_blend
+        self._group_models: dict[str, tuple[str, Any]] = {}
+        self._ind_clf: LogisticRegression | None = None
+        self._ind_classes: np.ndarray = np.array([], dtype=int)
+
+    def _features(self, spans: list[CandidateSpan], span_embs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        norms = np.linalg.norm(span_embs, axis=1, keepdims=True)
+        normed = (span_embs / np.maximum(norms, 1e-12)).astype(np.float32)
+        cosines = normed @ self.ind_embs.T  # (N, 63)
+        meta = np.zeros((len(spans), 2 + len(GROUPS)), dtype=np.float32)
+        for i, sp in enumerate(spans):
+            meta[i, 0] = 1.0 if sp.strong else 0.0
+            meta[i, 1] = 1.0 if "action" in sp.cues else 0.0
+            for g_i, g in enumerate(GROUPS):
+                meta[i, 2 + g_i] = float(sp.rule_groups.get(g, 0)) / 3.0
+        return np.hstack([normed, cosines, meta]), cosines
+
+    def fit(
+        self,
+        train_spans: list[CandidateSpan],
+        train_embs: np.ndarray,
+        group_targets: np.ndarray,
+        indicator_targets: list[int | None],
+    ) -> "SupervisedIndicatorMatcher":
+        """Fit group relevance and indicator classifiers on training-fold spans.
+
+        group_targets: binary array (N, 7) indicating which groups each span supports.
+        indicator_targets: list of length N with gold indicator index (0..62) or None for negatives.
+        """
+        if len(train_spans) == 0:
+            self._group_models = {g: ("constant", 0.0) for g in GROUPS}
+            return self
+
+        X, _ = self._features(train_spans, train_embs)
+        for g_i, g in enumerate(GROUPS):
+            y_g = group_targets[:, g_i].astype(int)
+            pos = int(y_g.sum())
+            neg = int(len(y_g) - pos)
+            if pos < self.min_support or neg < self.min_support:
+                self._group_models[g] = ("constant", 0.0 if pos < self.min_support else float(y_g.mean()))
+            else:
+                clf = LogisticRegression(alpha=1.0 / self.C, max_iter=2000)
+                clf.fit(X, y_g)
+                self._group_models[g] = ("fitted", clf)
+
+        # Indicator classifier over positive spans whose indicator appears >= min_ind_support times.
+        pos_idx = [i for i, ind_i in enumerate(indicator_targets) if ind_i is not None]
+        if pos_idx:
+            y_ind = np.array([indicator_targets[i] for i in pos_idx], dtype=int)
+            uniq, cnts = np.unique(y_ind, return_counts=True)
+            keep_classes = set(uniq[cnts >= self.min_ind_support].tolist())
+            keep_rows = [i for i in pos_idx if indicator_targets[i] in keep_classes]
+            if len(keep_classes) >= 2 and keep_rows:
+                y_keep = np.array([indicator_targets[i] for i in keep_rows], dtype=int)
+                clf_ind = LogisticRegression(alpha=1.0 / self.C, max_iter=2000)
+                clf_ind.fit(X[keep_rows], y_keep)
+                self._ind_clf = clf_ind
+                self._ind_classes = clf_ind.classes_.astype(int)
+        return self
+
+    def match(
+        self,
+        spans: list[CandidateSpan],
+        span_embs: np.ndarray,
+        *,
+        params: dict[str, Any] | None = None,
+    ) -> list[IndicatorMatch]:
+        cfg = {**DEFAULT_MATCH_PARAMS, **(params or {})}
+        if not spans:
+            return []
+        X, cosines = self._features(spans, span_embs)
+        n = len(spans)
+        group_probs = np.zeros((n, len(GROUPS)), dtype=np.float32)
+        for g_i, g in enumerate(GROUPS):
+            kind, model = self._group_models.get(g, ("constant", 0.0))
+            if kind == "constant":
+                group_probs[:, g_i] = float(model)
+            else:
+                group_probs[:, g_i] = model.predict_proba(X)[:, 1]
+
+        ind_probs = np.zeros((n, len(self.indicators)), dtype=np.float32)
+        if self._ind_clf is not None and len(self._ind_classes) > 0:
+            raw_p = self._ind_clf.predict_proba(X)
+            ind_probs[:, self._ind_classes] = raw_p
+
+        threshold = float(cfg["match_threshold"])
+        list_penalty = float(cfg["list_penalty"])
+        max_per_span = int(cfg["max_indicators_per_span"])
+        matches: list[IndicatorMatch] = []
+
+        for s_idx, span in enumerate(spans):
+            per_span: list[IndicatorMatch] = []
+            for g_i, g in enumerate(GROUPS):
+                p_g = float(group_probs[s_idx, g_i])
+                if p_g <= 0.0:
+                    continue
+                allow_weak = g == "FUTURE_OF_WORK" and span.rule_groups.get("FUTURE_OF_WORK", 0) > 0
+                eff = p_g if (span.strong or allow_weak) else p_g * list_penalty
+                if eff < threshold:
+                    continue
+
+                # Pick best indicator inside group g by blending supervised indicator prob + cosine similarity.
+                ind_indices = self.group_ind_indices[g]
+                sup_slice = ind_probs[s_idx, ind_indices]
+                sup_sum = float(sup_slice.sum())
+                sup_norm = sup_slice / sup_sum if sup_sum > 1e-6 else np.zeros_like(sup_slice)
+                cos_slice = np.clip(cosines[s_idx, ind_indices], 0.0, 1.0)
+                cos_max = float(cos_slice.max())
+                cos_norm = cos_slice / cos_max if cos_max > 1e-6 else np.zeros_like(cos_slice)
+                if sup_sum > 1e-6:
+                    affinity = (1.0 - self.cosine_blend) * sup_norm + self.cosine_blend * cos_norm
+                else:
+                    affinity = cos_norm
+                best_local = int(np.argmax(affinity))
+                best_idx = ind_indices[best_local]
+                ind = self.indicators[best_idx]
+
+                per_span.append(IndicatorMatch(
+                    span_index=s_idx,
+                    start=span.start,
+                    end=span.end,
+                    section=span.section,
+                    source=span.source,
+                    indicator=ind.code,
+                    group=ind.group,
+                    level=ind.level,
+                    bi_score=float(cosines[s_idx, best_idx]),
+                    rerank_score=float(p_g),
+                    score=float(p_g),
+                    effective_score=float(eff),
+                    strong=bool(span.strong or allow_weak),
+                    cue_types=list(span.cue_types),
+                ))
+
+            per_span.sort(key=lambda m: m.effective_score, reverse=True)
+            matches.extend(per_span[:max_per_span])
+        return matches
 
 
 def match_spans(

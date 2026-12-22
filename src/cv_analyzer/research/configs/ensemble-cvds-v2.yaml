@@ -23,7 +23,7 @@ base_models:
   - {name: tier0, run: tier0-1, model: tier0, span_source: tier0, seconds_per_cv: 0.002}
   - {name: logreg-cumulative, run: tier0-1, model: logreg-cumulative, span_source: none, seconds_per_cv: 0.004}
   - {name: xlmr-coral, run: tier2, model: xlmr-coral, span_source: none, seconds_per_cv: 0.045}
-  - {name: branch-e, run: branch_e, model: hybrid-xlmr-bge-m3-rerank, span_source: predictions, optional: true}
+  - {name: branch-e, run: branch_e, model: hybrid-xlmr-bge-m3-sup, span_source: predictions, optional: true}
   - {name: tier3-zero_shot, run: tier3, model: tier3-zero_shot, span_source: tier3, tier3_mode: zero_shot}
 ensembles:
   C: 0.5
