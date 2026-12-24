@@ -45,7 +45,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       # Tier 2 tests use tiny random models on the CPU build of PyTorch.
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements-tier2.txt
-      - run: ruff check src/ml_service src/question-generator src/cv_analyzer scripts/export-framework-appendices.py scripts/smoke-stack.py
+      - run: ruff check src/ml_service src/question-generator src/cv_analyzer scripts/export-framework-appendices.py scripts/smoke-stack.py scripts/smoke-bundle.py
       - run: python scripts/export-framework-appendices.py --check
       - run: pytest -q
       # Development gate on 50 synthetic CVs (PDF, scanned PDF, DOCX); thesis figures use real labelled CVs.

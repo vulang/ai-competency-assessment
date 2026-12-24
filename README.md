@@ -1,6 +1,6 @@
 # AI Competency Assessment
 
-.NET 8 API, Angular 17 UI, and Python services for assessing AI competency. Phase 0 establishes the working development baseline; Phase 1 adds the thesis-aligned competency taxonomy and CV rubric; Phase 2 adds the parallel test branch: reviewed questions, blueprint-built standard forms, seven-group scores and levels, and CTT item analysis. Phase 3 adds consent-gated CV intake: a cv-analyzer service extracts, normalizes, sections and de-identifies PDF/DOCX CVs, with identifying data kept in a separate PII vault. IRT/CAT/BKT are experimental extensions behind `Features:AdaptiveTesting` (off by default).
+.NET 8 API, Angular 17 UI, and Python services for assessing AI competency. Phase 0 establishes the working development baseline; Phase 1 adds the thesis-aligned competency taxonomy and CV rubric; Phase 2 adds the parallel test branch: reviewed questions, blueprint-built standard forms, seven-group scores and levels, and CTT item analysis. Phase 3 adds consent-gated CV intake: a cv-analyzer service extracts, normalizes, sections and de-identifies PDF/DOCX CVs, with identifying data kept in a separate PII vault. Phase 8 analyses the de-identified text: a queue runs a versioned model bundle and candidates see a seven-group profile with its evidence. IRT/CAT/BKT are experimental extensions behind `Features:AdaptiveTesting` (off by default).
 
 ## Start the development stack
 
@@ -21,7 +21,7 @@ The script copies `infra/.env.example` to `infra/.env` if needed and builds/star
 
 Development admin: `admin@example.com` / `Password123!`. Candidates can register at `/candidate/register`. The seed admin credentials and development signing certificates are for this local stack.
 
-Question generation requires a provider key in `infra/.env` and provider/model settings in `src/question-generator/configs/model.yaml`. Startup and automated acceptance checks make no paid LLM calls. CV competency inference (Tiers 0–3) belongs to later roadmap phases; Phase 3 only stores and preprocesses CVs.
+Question generation requires a provider key in `infra/.env` and provider/model settings in `src/question-generator/configs/model.yaml`. Startup and automated acceptance checks make no paid LLM calls.
 
 ## Test branch workflow
 
@@ -36,8 +36,9 @@ Set `Features__AdaptiveTesting=true` on the API to re-enable the experimental ad
 
 1. Complete and approve the consent form at `/admin/cv` → Consent forms. The repository ships only the seeded `consent-v1-draft` ([Appendix C draft](docs/appendix-c-draft.md)), whose bracketed placeholders block publication until they are filled in. Publishing records the approver. Candidates cannot upload until a form is active, so each deployment that collects CVs publishes its own.
 2. Candidates open **My CV** (`/candidate/cv`), confirm every consent statement, and upload a PDF or DOCX (at most 10 MB). The original goes to the private MinIO bucket `cv-raw`. The cv-analyzer extracts the text (OCR for scanned pages), removes identifying details and splits the text into sections. Candidates can view the de-identified result, delete a CV, or withdraw consent, which deletes all their CVs.
-3. Staff read de-identified CVs, quality flags and the audit log at `/admin/cv`, after stating a purpose; every read is logged. Originals, replaced values and the account behind a pseudonym are never shown.
-4. Originals and replaced values are deleted 24 months after upload. CVs whose quality flags refuse automatic inference are marked *Needs review*.
+3. When a model bundle is active, each processed CV is analysed automatically and **Competency profile** opens the result. See [CV analysis](#cv-analysis).
+4. Staff read de-identified CVs, quality flags and the audit log at `/admin/cv`, after stating a purpose; every read is logged. Originals, replaced values and the account behind a pseudonym are never shown.
+5. Originals and replaced values are deleted 24 months after upload. CVs whose quality flags refuse automatic inference are marked *Needs review*.
 
 Stop the stack while preserving its data:
 
@@ -93,6 +94,19 @@ The API reads `Cv:AnalyzerUrl` and `Cv:Storage:*` (MinIO endpoint, keys, bucket)
 
 If a compose service already publishes a port, stop that service before starting its source equivalent.
 
+## CV analysis
+
+Analysis needs a model bundle in the MinIO bucket `cv-models`. Bundles are built from research runs and are not in the repository. Publish one from its directory with the MinIO address and credentials in the environment:
+
+```bash
+CV_MODELS_ENDPOINT=localhost:9000 CV_MODELS_ACCESS_KEY=minio CV_MODELS_SECRET_KEY=minio123 PYTHONPATH=src \
+  .venv/bin/python -m cv_analyzer.serving.publish data/cv-private/bundles/cv-bundle-v1.2
+```
+
+Then open **CV analysis → Model registry** (`/admin/predictions`), choose **Look for new versions** and activate the version. Activating an earlier version rolls back. Published versions cannot be overwritten.
+
+The bundle's primary model is an LLM (Tier 3). It is used when `CV_TIER3_API_KEY` is set in `infra/.env` and, for participants' CVs, when PII recall has been verified for the preprocessing version (`/admin/annotation`). Otherwise the local Tier 1 model answers, and Tier 0 rules if that fails. The profile records which tier was used. `cv-bundle-v1.2` also runs the Branch E models, which link the evidence to behavior indicators; give cv-analyzer about 5 GB of memory for it.
+
 ## Checks
 
 ```bash
@@ -102,7 +116,7 @@ npm run lint
 npm test
 npm run build
 cd ../..
-.venv/bin/ruff check src/ml_service src/question-generator src/cv_analyzer
+.venv/bin/ruff check src/ml_service src/question-generator src/cv_analyzer scripts/smoke-stack.py scripts/smoke-bundle.py
 .venv/bin/pytest -q
 PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.synthetic --out /tmp/cv-synthetic --count 50
 PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.evaluate /tmp/cv-synthetic --min-recall 0.98
@@ -110,9 +124,9 @@ PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.evaluate /tmp/cv-synthet
 ./scripts/verify-stack.sh
 ```
 
-Backend integration tests use Testcontainers PostgreSQL and require Docker. To run only unit tests, add `--filter 'Category!=Integration'` to `dotnet test`. Schema checks and compose acceptance use disposable databases/projects and remove their own containers/volumes afterward. The compose validation script uses random localhost ports and the Compose `!override`/`!reset` features; Compose before 2.24 ignores `!override`, so stop other stacks that publish the default API/UI/ML/PostgreSQL ports when validating with an older release.
+Backend integration tests use Testcontainers (PostgreSQL and RabbitMQ) and require Docker. To run only unit tests, add `--filter 'Category!=Integration'` to `dotnet test`. Schema checks and compose acceptance use disposable databases/projects and remove their own containers/volumes afterward. The compose validation script uses random localhost ports and the Compose `!override`/`!reset` features; Compose before 2.24 ignores `!override`, so stop other stacks that publish the default API/UI/ML/PostgreSQL ports when validating with an older release.
 
-`verify-stack.sh` reviews and publishes 35 synthetic questions, publishes a standard form, registers two synthetic candidates with real access tokens, checks admin 403 responses, hidden adaptive endpoints and isolated histories, submits both tests, and checks seven-group levels from the approved rule, CTT computed by the real ML service, and reports. For Phase 3 it publishes a test consent form and uploads a Vietnamese DOCX and a text PDF through the real cv-analyzer and MinIO. It then checks the de-identified results, and that the CVs' identifying values appear only in the `vault` schema and the `cv-raw` bucket, not in analysis tables or service logs. It also verifies service health, frontend SPA routing, and the API proxy. External LLM generation and the full browser SSO redirect flow are outside this smoke test.
+`verify-stack.sh` reviews and publishes 35 synthetic questions, publishes a standard form, registers two synthetic candidates with real access tokens, checks admin 403 responses, hidden adaptive endpoints and isolated histories, submits both tests, and checks seven-group levels from the approved rule, CTT computed by the real ML service, and reports. For Phase 3 it publishes a test consent form and uploads a Vietnamese DOCX and a text PDF through the real cv-analyzer and MinIO. It then checks the de-identified results, and that the CVs' identifying values appear only in the `vault` schema and the `cv-raw` bucket, not in analysis tables or service logs. For Phase 8 it publishes a small synthetic model bundle, activates it, and checks the queued analysis and its Tier 1 fallback. It also verifies service health, frontend SPA routing, and the API proxy. External LLM generation and the full browser SSO redirect flow are outside this smoke test.
 
 The Docker API build defaults to SDK 8 / runtime 8. For a machine with an already cached compatible build SDK, validation accepts an override:
 
@@ -139,6 +153,7 @@ GitHub Actions runs backend/Testcontainers, frontend lint/tests/production build
 - [Phase 2 test branch, CTT method and verification](docs/phase-2-progress.md)
 - [Phase 3 CV intake, preprocessing, de-identification and verification](docs/phase-3-progress.md)
 - [Phase 4 annotation, dataset tooling and verification](docs/phase-4-progress.md)
+- [Phase 8 CV analysis service, UI and verification](docs/phase-8-progress.md)
 - [CV dataset datasheet](docs/cv-datasheet.md)
 - [CV annotation guide](docs/annotation-guide.md)
 - [Approved Appendices A/B](docs/appendix-a-b-v1.md)

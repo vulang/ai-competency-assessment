@@ -2601,6 +2601,66 @@ namespace AiCompetency.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AiCompetency.Api.Models.CvModelBundle", b =>
+                {
+                    b.Property<string>("Version")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.Property<DateTimeOffset?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<string>("DictionaryVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dictionary_version");
+
+                    b.Property<string>("FrameworkVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("framework_version");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Manifest")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("manifest");
+
+                    b.Property<string>("ManifestSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("manifest_sha256");
+
+                    b.Property<string>("PreprocessingVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("preprocessing_version");
+
+                    b.Property<DateTimeOffset>("RegisteredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("registered_at");
+
+                    b.HasKey("Version");
+
+                    b.HasIndex("IsActive")
+                        .IsUnique()
+                        .HasFilter("is_active = true");
+
+                    b.ToTable("cv_model_bundles", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cv_model_bundles_active", "NOT is_active OR activated_at IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("AiCompetency.Api.Models.CvPiiVerification", b =>
                 {
                     b.Property<int>("Id")
@@ -2650,6 +2710,201 @@ namespace AiCompetency.Api.Migrations
                     b.ToTable("cv_pii_verifications", null, t =>
                         {
                             t.HasCheckConstraint("ck_cv_pii_verifications_documents", "documents > 0");
+                        });
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.CvPrediction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid>("CvId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cv_id");
+
+                    b.Property<string>("DictionaryVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dictionary_version");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<bool>("Fallback")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fallback");
+
+                    b.Property<string>("FallbackReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fallback_reason");
+
+                    b.Property<string>("FrameworkVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("framework_version");
+
+                    b.Property<int?>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<decimal?>("LlmCost")
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("llm_cost");
+
+                    b.Property<string>("LlmModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("llm_model");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("model_version");
+
+                    b.Property<bool>("NeedsReview")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_review");
+
+                    b.Property<string>("PerGroup")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("per_group");
+
+                    b.Property<string>("PreprocessingVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("preprocessing_version");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TextSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("text_sha256");
+
+                    b.Property<string>("TierAttempts")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("tier_attempts");
+
+                    b.Property<string>("TierUsed")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("tier_used");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CvId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cv_predictions_in_flight")
+                        .HasFilter("status IN ('Queued','Processing')");
+
+                    b.HasIndex("ModelVersion");
+
+                    b.HasIndex("CvId", "RequestedAt");
+
+                    b.HasIndex("Status", "RequestedAt");
+
+                    b.ToTable("cv_predictions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cv_predictions_fallback", "fallback = (fallback_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_cv_predictions_result", "status <> 'Done' OR (tier_used IS NOT NULL AND per_group IS NOT NULL AND latency_ms IS NOT NULL AND completed_at IS NOT NULL AND dictionary_version IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_cv_predictions_status", "status IN ('Queued','Processing','Done','Failed')");
+
+                            t.HasCheckConstraint("ck_cv_predictions_tier", "tier_used IN ('tier0','tier1','tier3')");
+
+                            t.HasCheckConstraint("ck_cv_predictions_trigger", "trigger IN ('upload','candidate','admin')");
+                        });
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.CvPredictionFeedback", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("GroupCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("group_code");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer")
+                        .HasColumnName("level");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PredictionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prediction_id");
+
+                    b.Property<string>("ReviewerId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)")
+                        .HasColumnName("reviewer_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PredictionId", "GroupCode")
+                        .IsUnique();
+
+                    b.ToTable("cv_prediction_feedback", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cv_prediction_feedback_group", "group_code IN ('FOUNDATION','DATA','CRITICAL_THINKING','APPLICATION','ETHICS','TOOLS','FUTURE_OF_WORK')");
+
+                            t.HasCheckConstraint("ck_cv_prediction_feedback_level", "level BETWEEN 0 AND 3");
                         });
                 });
 
@@ -4393,6 +4648,30 @@ namespace AiCompetency.Api.Migrations
                         .WithMany("Groups")
                         .HasForeignKey("FrameworkVersionId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.CvPrediction", b =>
+                {
+                    b.HasOne("AiCompetency.Api.Models.CvDocument", null)
+                        .WithMany()
+                        .HasForeignKey("CvId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AiCompetency.Api.Models.CvModelBundle", null)
+                        .WithMany()
+                        .HasForeignKey("ModelVersion")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.CvPredictionFeedback", b =>
+                {
+                    b.HasOne("AiCompetency.Api.Models.CvPrediction", null)
+                        .WithMany()
+                        .HasForeignKey("PredictionId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

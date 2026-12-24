@@ -165,6 +165,31 @@ def check_cv_annotation(api, admin, ids):
     assert all(value.lower() not in exported.lower() for value in CV_PII)
 
 
+def check_cv_analysis(api, admin, ids):
+    """Phase 8: bundle registration and activation, then queued analysis answered by the Tier 1 fallback."""
+    status, synced = request(api, '/api/admin/cv/models/sync', {}, admin)
+    assert status == 200 and synced['registered'] == ['cv-bundle-smoke'], synced
+    assert request(api, '/api/admin/cv/models/cv-bundle-smoke/activate', {}, admin)[0] == 200
+    token = login(api, 'cv-phase3@example.com')
+    for document_id in ids:
+        assert request(api, f'/api/cv/{document_id}/analyze', {}, token)[0] == 202
+    for document_id in ids:
+        for _ in range(120):
+            status, profile = request(api, f'/api/cv/{document_id}/profile', token=token)
+            if profile['status'] in ('Done', 'Failed'):
+                break
+            time.sleep(1)
+        assert profile['status'] == 'Done' and profile['tierUsed'] == 'tier1' and profile['fallback'], profile
+        assert len(profile['groups']) == 7
+        assert all((g['level'] is None) == (g['status'] == 'NEEDS_REVIEW') for g in profile['groups'])
+        text = request(api, f'/api/cv/{document_id}', token=token)[1]['text']
+        spans = [text[e['start']:e['end']] for g in profile['groups'] for e in g['evidence']]
+        assert spans and all(s.strip() for s in spans), profile
+    status, summary = request(api, '/api/admin/cv/predictions/summary', token=admin)
+    assert status == 200 and summary['byStatus'] == {'Done': 2}, summary
+    print('CV analysis latency (ms):', json.dumps({k: summary[k] for k in ('analysisMs', 'requestToResultMs')}))
+
+
 def login(base, email):
     status, body = request(base, '/connect/token', {
         'grant_type': 'password', 'client_id': 'ai-competency-ui', 'username': email,
@@ -248,13 +273,16 @@ def main():
     assert analysis['analysis']['reliability']['alpha'] is not None
     status, summary = request(args.api, f"/api/reports/summary?examId={form['id']}", token=admin)
     assert status == 200 and summary['attempts'] == 2 and summary['passRate'] == 50
-    check_cv_annotation(args.api, admin, check_cv_intake(args.api, admin))
+    ids = check_cv_intake(args.api, admin)
+    check_cv_annotation(args.api, admin, ids)
+    check_cv_analysis(args.api, admin, ids)
     if args.pii_out:
         with open(args.pii_out, 'w', encoding='utf-8') as handle:
             handle.write('\n'.join(CV_PII) + '\n')
     print('Compose acceptance passed: service health, UI/proxy, real token authorization, reviewed questions, '
           'standard form publication, two isolated candidates, seven-group scores and levels, CTT via the ML service, '
-          'reports, consent-gated CV upload de-identified by cv-analyzer, PII-gated annotation runs and dataset export.')
+          'reports, consent-gated CV upload de-identified by cv-analyzer, PII-gated annotation runs, dataset export, '
+          'and queued competency profiles from a registered model bundle.')
 
 
 if __name__ == '__main__':

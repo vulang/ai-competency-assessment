@@ -68,8 +68,15 @@ builder.Services.AddScoped<AiCompetency.Api.Services.CvProcessor>();
 builder.Services.AddSingleton<AiCompetency.Api.Services.CvAnnotationSignal>();
 builder.Services.AddScoped<AiCompetency.Api.Services.CvAnnotationService>();
 builder.Services.AddScoped<AiCompetency.Api.Services.CvAnnotator>();
+// Phase 8: competency inference with the active model bundle, queued through RabbitMQ.
+builder.Services.AddSingleton<AiCompetency.Api.Services.ICvModelStore, AiCompetency.Api.Services.MinioCvModelStore>();
+builder.Services.AddSingleton<AiCompetency.Api.Services.ICvAnalysisQueue, AiCompetency.Api.Services.RabbitMqCvAnalysisQueue>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvModelRegistry>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvPredictionService>();
+builder.Services.AddScoped<AiCompetency.Api.Services.CvPredictionRunner>();
 if (cvOptions.WorkersEnabled)
 {
+    builder.Services.AddHostedService<AiCompetency.Api.Services.CvAnalysisWorker>();
     builder.Services.AddHostedService<AiCompetency.Api.Services.CvProcessingWorker>();
     builder.Services.AddHostedService<AiCompetency.Api.Services.CvRetentionWorker>();
     builder.Services.AddHostedService<AiCompetency.Api.Services.CvAnnotationWorker>();

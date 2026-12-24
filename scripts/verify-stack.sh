@@ -60,7 +60,7 @@ cleanup() {
 trap cleanup EXIT
 # Force synthetic local settings; provider calls are not part of this smoke test.
 export POSTGRES_DB=ai_competency POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres
-export AUTHENTICATION_ISSUER=http://localhost:5080/ OPENAI_API_KEY=
+export AUTHENTICATION_ISSUER=http://localhost:5080/ OPENAI_API_KEY= CV_TIER3_API_KEY=
 build_option=--build
 if [[ ${VALIDATION_REUSE_IMAGES:-0} == 1 ]]; then build_option=--no-build; fi
 if ! "${compose[@]}" up "$build_option" --detach --wait --wait-timeout 240; then
@@ -72,6 +72,11 @@ ui_address=$("${compose[@]}" port frontend 80)
 ml_address=$("${compose[@]}" port ml-service 8001)
 generator_address=$("${compose[@]}" port question-generator 8000)
 cv_address=$("${compose[@]}" port cv-analyzer 8002)
+# Phase 8: package a synthetic bundle with the analyzer's own libraries and publish it to MinIO.
+"${compose[@]}" cp scripts/smoke-bundle.py cv-analyzer:/tmp/smoke-bundle.py
+"${compose[@]}" cp data/dictionary/cv-lexicon-v1.yaml cv-analyzer:/tmp/lexicon.yaml
+"${compose[@]}" cp data/frameworks/cv-v1.yaml cv-analyzer:/tmp/framework.yaml
+"${compose[@]}" exec -T cv-analyzer sh -c 'python /tmp/smoke-bundle.py /tmp/lexicon.yaml /tmp/framework.yaml /tmp/cv-bundle-smoke && python -m cv_analyzer.serving.publish /tmp/cv-bundle-smoke'
 python3 scripts/smoke-stack.py --api "http://$api_address" --ui "http://$ui_address" --ml "http://$ml_address" \
   --generator "http://$generator_address" --cv "http://$cv_address" --pii-out "$validation_dir/cv-pii.txt"
 

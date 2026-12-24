@@ -23,7 +23,7 @@ services:
     ports:
       - "127.0.0.1:${ML_PORT:-8001}:8001"
 
-  # Stateless CV preprocessing and de-identification (Phase 3); not exposed beyond localhost.
+  # Stateless CV preprocessing, de-identification and competency inference; not exposed beyond localhost.
   cv-analyzer:
     image: ai-cas-cv-analyzer:dev
     build: ../src/cv_analyzer
@@ -43,6 +43,14 @@ services:
       CV_ANNOTATOR_B_API_KEY: ${CV_ANNOTATOR_B_API_KEY:-}
       # Seconds per LLM call (default 120); keep it below the API's Cv__AnalyzerTimeoutSeconds (180).
       CV_ANNOTATOR_B_TIMEOUT_SECONDS: ${CV_ANNOTATOR_B_TIMEOUT_SECONDS:-}
+      # Model bundles for /analyze. Tier 3's model and endpoint come from the bundle; without a key,
+      # predictions fall back to Tier 1. A deployment should give this service read-only access to the bucket.
+      CV_MODELS_ENDPOINT: minio:9000
+      CV_MODELS_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      CV_MODELS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio123}
+      CV_TIER3_API_KEY: ${CV_TIER3_API_KEY:-}
+      # Seconds for all LLM calls of one CV; keep it below the API's Cv__AnalyzerTimeoutSeconds (180).
+      CV_TIER3_BUDGET_SECONDS: ${CV_TIER3_BUDGET_SECONDS:-120}
     ports:
       - "127.0.0.1:${CV_ANALYZER_PORT:-8002}:8002"
 
@@ -63,6 +71,7 @@ services:
       Cv__Storage__Endpoint: minio:9000
       Cv__Storage__AccessKey: ${MINIO_ROOT_USER:-minio}
       Cv__Storage__SecretKey: ${MINIO_ROOT_PASSWORD:-minio123}
+      Cv__Analysis__QueueUrl: amqp://guest:guest@rabbitmq:5672
     ports:
       - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:
@@ -73,6 +82,8 @@ services:
       cv-analyzer:
         condition: service_healthy
       minio:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   frontend:
@@ -109,6 +120,12 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 10
 
   minio:
     image: ai-cas-minio:dev

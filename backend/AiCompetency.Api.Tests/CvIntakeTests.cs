@@ -31,6 +31,23 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
     private const string FileName = "CV_NguyenThiKimThoa.pdf";
 
     [Fact]
+    public async Task OffsetsCountCodePointsWhenTheTextHasEmoji()
+    {
+        using var candidate = await fixture.RegisterAsync("emoji@example.com");
+        await Consent(candidate);
+        var id = await IdOf(await Upload(candidate, Pdf("EMOJI")));
+        Assert.Equal("Ready", await WaitForProcessing(candidate, id));
+        var text = (await candidate.GetFromJsonAsync<JsonElement>($"/api/cv/{id}")).GetProperty("text").GetString()!;
+        Assert.Contains("📧Email: [EMAIL]", text);
+
+        using var admin = await fixture.LoginAsync("admin@example.com");
+        Task<HttpResponseMessage> Adjudicate(int end) => admin.PutAsJsonAsync($"/api/admin/annotation/documents/{id}/groups/DATA",
+            new { level = 1, spans = new[] { new { start = 0, end, indicator = "DATA.1.1" } } });
+        Assert.Equal("invalid_span", await Error(await Adjudicate(text.Length)));
+        Assert.Equal(HttpStatusCode.OK, (await Adjudicate(text.Length - 1)).StatusCode);
+    }
+
+    [Fact]
     public async Task PublishingAConsentFormNeedsAnApproverAndCompletedText()
     {
         using var admin = await fixture.LoginAsync("admin@example.com");
@@ -286,7 +303,7 @@ public class CvIntakeTests(CvIntakeFixture fixture) : IClassFixture<CvIntakeFixt
     }
 }
 
-public sealed class CvIntakeFixture : IAsyncLifetime
+public class CvIntakeFixture : IAsyncLifetime
 {
     public const string FormVersion = "consent-test-v1";
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder().WithImage("postgres:16")
@@ -296,6 +313,7 @@ public sealed class CvIntakeFixture : IAsyncLifetime
     private CvFactory? _factory;
 
     public InMemoryCvFileStore Store { get; } = new();
+    public InMemoryCvModelStore Models { get; } = new();
     public ConcurrentQueue<string> Logs { get; } = new();
     public IServiceProvider Services => _factory!.Services;
 
@@ -306,17 +324,21 @@ public sealed class CvIntakeFixture : IAsyncLifetime
         bodyEn = "Purpose: research. The original file is deleted after {retention_months} months."
     };
 
+    /// <summary>The broker address; by default none is reachable, and never a developer's local queue.</summary>
+    protected virtual Task<string> StartQueueAsync() => Task.FromResult("amqp://127.0.0.1:1");
+
     public async Task InitializeAsync()
     {
+        var queue = StartQueueAsync();
         await _database.StartAsync();
-        _factory = new CvFactory(_database.GetConnectionString(), Store, Logs);
+        _factory = new CvFactory(_database.GetConnectionString(), await queue, Store, Models, Logs);
         using var admin = await LoginAsync("admin@example.com");
         (await admin.PostAsJsonAsync("/api/admin/cv/consent-forms", FormRequest(FormVersion))).EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync($"/api/admin/cv/consent-forms/{FormVersion}/publish",
             new { approvedBy = "Integration supervisor" })).EnsureSuccessStatusCode();
     }
 
-    public async Task DisposeAsync()
+    public virtual async Task DisposeAsync()
     {
         if (_factory != null) await _factory.DisposeAsync();
         await _database.DisposeAsync();
@@ -357,7 +379,8 @@ public sealed class CvIntakeFixture : IAsyncLifetime
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("access_token").GetString());
     }
 
-    private sealed class CvFactory(string connection, InMemoryCvFileStore store, ConcurrentQueue<string> logs)
+    private sealed class CvFactory(string connection, string queueUrl, InMemoryCvFileStore store, InMemoryCvModelStore models,
+        ConcurrentQueue<string> logs)
         : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -368,13 +391,17 @@ public sealed class CvIntakeFixture : IAsyncLifetime
                 ["ConnectionStrings:Postgres"] = connection, ["Authentication:Issuer"] = "http://localhost:5080/",
                 ["Cv:PollSeconds"] = "1", ["Cv:RetryDelaySeconds"] = "1", ["Cv:MaxUploadBytes"] = "65536",
                 ["Cv:RetentionSweepMinutes"] = "600", ["Cv:OrphanGraceMinutes"] = "60",
-                ["Cv:Annotation:RetryDelaySeconds"] = "1", ["Cv:Annotation:MaxAttempts"] = "2"
+                ["Cv:Annotation:RetryDelaySeconds"] = "1", ["Cv:Annotation:MaxAttempts"] = "2",
+                ["Cv:Analysis:QueueUrl"] = queueUrl, ["Cv:Analysis:SweepSeconds"] = "1", ["Cv:Analysis:RetryDelaySeconds"] = "1",
+                ["Cv:Analysis:MaxAttempts"] = "2"
             }));
             builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)));
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<ICvFileStore>();
                 services.AddSingleton<ICvFileStore>(store);
+                services.RemoveAll<ICvModelStore>();
+                services.AddSingleton<ICvModelStore>(models);
                 services.AddHttpClient<CvAnalyzerClient>().ConfigurePrimaryHttpMessageHandler(() => new FakeAnalyzerHandler());
                 services.AddHttpClient<MlService>().ConfigurePrimaryHttpMessageHandler(() => new FakeAnalyzerHandler());
             });
@@ -409,6 +436,14 @@ public sealed class InMemoryCvFileStore : ICvFileStore
     }
 }
 
+public sealed class InMemoryCvModelStore : ICvModelStore
+{
+    public ConcurrentDictionary<string, byte[]> Manifests { get; } = new();
+
+    public Task<IReadOnlyDictionary<string, byte[]>> ManifestsAsync(CancellationToken token) =>
+        Task.FromResult<IReadOnlyDictionary<string, byte[]>>(Manifests);
+}
+
 /// <summary>Stands in for cv-analyzer. Markers in the uploaded bytes select the outcome.</summary>
 internal sealed class FakeAnalyzerHandler : HttpMessageHandler
 {
@@ -416,6 +451,8 @@ internal sealed class FakeAnalyzerHandler : HttpMessageHandler
     {
         if (request.RequestUri?.AbsolutePath.EndsWith("/annotate") == true)
             return FakeAnnotator.Respond(await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken));
+        if (request.RequestUri?.AbsolutePath.EndsWith("/analyze") == true)
+            return FakeInference.Respond(await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken));
         if (request.RequestUri?.AbsolutePath.EndsWith("/preprocess") != true)
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         var body = await request.Content!.ReadAsStringAsync(cancellationToken);
@@ -423,9 +460,14 @@ internal sealed class FakeAnalyzerHandler : HttpMessageHandler
             return Json(HttpStatusCode.UnprocessableEntity, new { error = "pdf_unreadable" });
         var text = "[NAME]\nEmail: [EMAIL]\n\nKINH NGHIỆM\nXây dựng mô hình phân loại văn bản bằng PhoBERT, đạt F1 0.91.";
         if (body.Contains("RESIDUE")) text += "\nLiên hệ kimthoa.nguyen@example.org";
-        if (body.Contains("LLMDOWN")) text += "\nLLMDOWN";
+        foreach (var marker in new[] { "LLMDOWN", "ANALYZERDOWN", "BADSPAN" })
+            if (body.Contains(marker)) text += "\n" + marker;
+        // Offsets count code points, as in Python: the emoji is one, but two UTF-16 units in C#.
+        var emoji = body.Contains("EMOJI") ? 1 : 0;
+        if (emoji == 1) text = text.Replace("Email", "📧Email");
+        var length = text.EnumerateRunes().Count();
         var blocked = body.Contains("BLOCKED");
-        var experience = text.IndexOf("KINH", StringComparison.Ordinal);
+        var experience = text.IndexOf("KINH", StringComparison.Ordinal) - emoji;
         var result = new
         {
             document = new
@@ -434,7 +476,7 @@ internal sealed class FakeAnalyzerHandler : HttpMessageHandler
                 sections = new object[]
                 {
                     new { label = "HEADER", heading = "", start = 0, body_start = 0, end = experience, language = "und" },
-                    new { label = "EXPERIENCE", heading = "KINH NGHIỆM", start = experience, body_start = experience + 12, end = text.Length, language = "vi" }
+                    new { label = "EXPERIENCE", heading = "KINH NGHIỆM", start = experience, body_start = experience + 12, end = length, language = "vi" }
                 },
                 languages = new { primary = "vi", bilingual = false },
                 institutions = Array.Empty<object>(),
@@ -452,7 +494,7 @@ internal sealed class FakeAnalyzerHandler : HttpMessageHandler
                 entities = new object[]
                 {
                     new { type = "NAME", token = "[NAME]", start = 0, end = 6, value = "Nguyễn Thị Kim Thoa", detector = "test" },
-                    new { type = "EMAIL", token = "[EMAIL]", start = 14, end = 21, value = "kimthoa.nguyen@example.org", detector = "test" }
+                    new { type = "EMAIL", token = "[EMAIL]", start = 14 + emoji, end = 21 + emoji, value = "kimthoa.nguyen@example.org", detector = "test" }
                 }
             }
         };

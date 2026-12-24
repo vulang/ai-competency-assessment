@@ -4,6 +4,14 @@ python-multipart>=0.0.9,<1
 pydantic>=2,<3
 # LLM annotation calls an OpenAI-compatible endpoint (Phase 4).
 httpx>=0.27,<1
+# Model bundles come from MinIO (Phase 8).
+minio>=7.2,<8
+PyYAML>=6,<7
+numpy>=2,<3
+scipy>=1.14,<2
+# Pinned to the version that pickled the bundle's Tier 1 model; package a new bundle when changing it.
+scikit-learn==1.10.0
+joblib>=1.5,<2
 # Libraries that determine preprocessing output are pinned: upgrading one is a preprocessing
 # change and needs a new PREPROCESSING_VERSION (see preprocessing/__init__.py).
 pdfplumber==0.11.10

@@ -47,6 +47,11 @@ test('annotation helpers mark spans, trim selections and read research outputs',
   assert.deepEqual(trimRange('  word  ', 0, 8), { start: 2, end: 6 });
   assert.equal(trimRange('   ', 0, 3), null);
 
+  // Offsets count characters as the analyzer does: an emoji is one, although JavaScript counts two.
+  assert.deepEqual(markSegments('📧 ab', [{ start: 2, end: 4, indicator: null }], [], []).map(s => [s.start, s.text, s.a]),
+    [[0, '📧 ', false], [2, 'ab', true]]);
+  assert.deepEqual(trimRange('📧 ab ', 1, 5), { start: 2, end: 4 });
+
   const report = JSON.stringify({ documents: 31, pii: { by_type: { NAME: { total: 40, removed: 40, recall: 1 } } },
     leaks: [{ value: 'Nguyễn Văn An' }] });
   assert.deepEqual(parseEvaluationReport(report), { documents: 31, byType: { NAME: { total: 40, removed: 40, recall: 1 } } });
@@ -118,6 +123,18 @@ test('adjudication starts from both annotators, needs evidence for levels 1–3 
     component.draftLevel.set(3);
     component.save();
     assert.match(component.error()!, /indicator/);
+
+    // Selecting "PhoBERT" after an emoji gives offsets that count the emoji once.
+    detail = { ...detail, text: '📧 PhoBERT' };
+    component.detail.set(detail);
+    const span = { nodeType: 1, closest: () => ({ getAttribute: () => '0' }) };
+    const node = { nodeType: 3, textContent: '📧 PhoBERT', parentElement: span };
+    const getSelection = globalThis.getSelection;
+    globalThis.getSelection = (() => ({ rangeCount: 1, isCollapsed: false, removeAllRanges: () => {},
+      getRangeAt: () => ({ startContainer: node, startOffset: 3, endContainer: node, endOffset: 10 }) })) as any;
+    try { component.captureSelection(); } finally { globalThis.getSelection = getSelection; }
+    assert.deepEqual(component.selection(), { start: 2, end: 9 });
+    assert.equal(component.quote({ start: 2, end: 9, indicator: null }), 'PhoBERT');
 
     component.piiReport.set('not json');
     component.recordVerification();

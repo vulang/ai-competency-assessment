@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CvService } from '../../../core/cv/cv.service';
+import { PredictionService } from '../../../core/cv/prediction.service';
+import { predictionError } from '../../../core/cv/profile-display';
 import {
   BLOCKING_FLAGS, FLAG_TEXT, STAFF_PURPOSES, cvError, errorText, sectionBlocks, tokenSegments
 } from '../../../core/cv/cv-display';
@@ -22,6 +24,7 @@ type Tab = 'documents' | 'consent' | 'audit';
 })
 export class CvAdminComponent {
   private readonly service = inject(CvService);
+  private readonly predictions = inject(PredictionService);
   private readonly fb = inject(FormBuilder);
 
   readonly purposes = STAFF_PURPOSES;
@@ -96,6 +99,14 @@ export class CvAdminComponent {
     this.service.reprocess(document.id).subscribe({
       next: () => { this.message.set('The CV was queued for preprocessing.'); this.loadDocuments(); this.loadSummary(); },
       error: (error: HttpErrorResponse) => this.error.set(cvError(error, 'Could not queue the CV.'))
+    });
+  }
+
+  analyze(document: CvAdminDocument): void {
+    this.clear();
+    this.predictions.requestAnalysis(document.id).subscribe({
+      next: () => this.message.set('The CV was queued for analysis. See CV analysis for the result.'),
+      error: (error: HttpErrorResponse) => this.error.set(predictionError(error, 'Could not queue the analysis.'))
     });
   }
 

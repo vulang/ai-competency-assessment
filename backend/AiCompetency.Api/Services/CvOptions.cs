@@ -19,6 +19,7 @@ public sealed class CvOptions
     public bool WorkersEnabled { get; set; } = true;
     public CvStorageOptions Storage { get; set; } = new();
     public CvAnnotationOptions Annotation { get; set; } = new();
+    public CvAnalysisOptions Analysis { get; set; } = new();
 }
 
 public sealed class CvAnnotationOptions
@@ -39,6 +40,22 @@ public sealed class CvAnnotationOptions
     public int ImportRetentionMonths { get; set; } = 24;
 }
 
+/// <summary>Competency inference (thesis §2.15): the RabbitMQ queue and its retry policy.</summary>
+public sealed class CvAnalysisOptions
+{
+    public string QueueUrl { get; set; } = "amqp://guest:guest@localhost:5672";
+    public string QueueName { get; set; } = "cv-analysis";
+    public int Concurrency { get; set; } = 2;
+    public int MaxAttempts { get; set; } = 3;
+    public int RetryDelaySeconds { get; set; } = 60;
+    /// <summary>How often queued rows without a message are published, and how long to wait for a lost broker.</summary>
+    public int SweepSeconds { get; set; } = 15;
+    /// <summary>A queued row whose message was published longer ago than this is published again.</summary>
+    public int RepublishMinutes { get; set; } = 30;
+    /// <summary>A prediction left in Processing longer than this (e.g. after a crash) is retried.</summary>
+    public int StaleProcessingMinutes { get; set; } = 10;
+}
+
 public sealed class CvStorageOptions
 {
     public string Endpoint { get; set; } = "localhost:9000";
@@ -47,6 +64,8 @@ public sealed class CvStorageOptions
     public bool UseSsl { get; set; }
     /// <summary>Private bucket for original uploads; it holds PII (thesis §2.4.3).</summary>
     public string Bucket { get; set; } = "cv-raw";
+    /// <summary>Bucket for model bundles; it holds no CV data.</summary>
+    public string ModelsBucket { get; set; } = "cv-models";
 }
 
 /// <summary>Why CV data is read or written; recorded in the audit log.</summary>
@@ -55,6 +74,7 @@ public static class CvPurpose
     public const string SelfAccess = "self_access";
     public const string DataCollection = "data_collection";
     public const string Preprocessing = "preprocessing";
+    public const string Inference = "inference";
     public const string QualityReview = "quality_review";
     public const string Annotation = "annotation";
     public const string ResearchAnalysis = "research_analysis";

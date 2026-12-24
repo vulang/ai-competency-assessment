@@ -7,6 +7,7 @@ import { HttpBackend, HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { CvService } from '../src/app/core/cv/cv.service';
+import { PredictionService } from '../src/app/core/cv/prediction.service';
 import { cvError, sectionBlocks, tokenSegments, uploadProblem } from '../src/app/core/cv/cv-display';
 import { CandidateCvComponent } from '../src/app/features/candidate/cv/candidate-cv.component';
 import { CvAdminComponent } from '../src/app/features/admin/cv/cv-admin.component';
@@ -21,7 +22,8 @@ const form: CvConsentForm = {
 
 function document(id: string, status: CvSummary['status']): CvSummary {
   return { id, status, fileName: `${id}.pdf`, format: 'pdf', qualityFlags: [], autoInferenceAllowed: status === 'Ready',
-    preprocessingVersion: null, errorCode: null, processedAt: null, createdAt: '2026-11-05', purgeAfter: null, originalDeleted: false };
+    preprocessingVersion: null, errorCode: null, processedAt: null, createdAt: '2026-11-05', purgeAfter: null, originalDeleted: false,
+    analysisStatus: null };
 }
 
 test('display helpers highlight tokens, split sections and explain errors', () => {
@@ -33,6 +35,11 @@ test('display helpers highlight tokens, split sections and explain errors', () =
     { label: 'HEADER', heading: '', start: 0, body_start: 0, end: 7, language: 'und' },
     { label: 'EXPERIENCE', heading: 'KINH NGHIỆM', start: 7, body_start: 19, end: text.length, language: 'en' }
   ]).map(b => [b.label, b.body]), [['HEADER', '[NAME]'], ['EXPERIENCE', 'Data Scientist']]);
+  // The analyzer counts an emoji as one character, JavaScript as two.
+  assert.deepEqual(sectionBlocks('📧 [EMAIL]\nSKILLS\nSQL', [
+    { label: 'HEADER', heading: '', start: 0, body_start: 0, end: 9, language: 'und' },
+    { label: 'SKILLS', heading: 'SKILLS', start: 10, body_start: 17, end: 20, language: 'en' }
+  ]).map(b => b.body), ['📧 [EMAIL]', 'SQL']);
   assert.match(uploadProblem(new File(['x'], 'cv.doc'), 100)!, /PDF and DOCX/);
   assert.match(uploadProblem(new File(['x'.repeat(200)], 'cv.pdf'), 100)!, /upload limit/);
   assert.equal(uploadProblem(new File(['x'], 'CV.DOCX'), 100), null);
@@ -77,6 +84,7 @@ test('CV service sends consent, uploads and staff reads to the CV API', () => {
 test('candidate page asks for every confirmation, then uploads, polls and withdraws', () => {
   let state: CvConsentState = { form, consent: null, consentCurrent: false, maxUploadBytes: 1000 };
   let documents: CvSummary[] = [];
+  const analysis = ['Queued', 'Done'];
   const calls: unknown[][] = [];
   const injector = createEnvironmentInjector([{ provide: CvService, useValue: {
     consent: () => of(state),
@@ -88,9 +96,9 @@ test('candidate page asks for every confirmation, then uploads, polls and withdr
       return of({});
     },
     upload: (file: File) => { calls.push(['upload', file.name]); return of({ id: 'b', status: 'Pending' }); },
-    status: (id: string) => of({ ...document(id, 'Ready'), qualityFlags: ['ocr_used'] }),
+    status: (id: string) => of({ ...document(id, 'Ready'), qualityFlags: ['ocr_used'], analysisStatus: analysis.shift() }),
     withdraw: () => { calls.push(['withdraw']); state = { ...state, consent: null, consentCurrent: false }; return of({ deletedDocuments: 1 }); }
-  } }], Injector.NULL as any);
+  } }, { provide: PredictionService, useValue: {} }], Injector.NULL as any);
   try {
     const component = runInInjectionContext(injector, () => new CandidateCvComponent());
     assert.equal(component.canUpload(), false);
@@ -106,6 +114,9 @@ test('candidate page asks for every confirmation, then uploads, polls and withdr
     component.refreshPending();
     assert.equal(component.documents()[0].status, 'Ready');
     assert.deepEqual(component.documents()[0].qualityFlags, ['ocr_used']);
+    assert.equal(component.isAnalysing(component.documents()[0]), true);
+    component.refreshPending(); // a ready CV is still followed until its analysis ends
+    assert.equal(component.documents()[0].analysisStatus, 'Done');
 
     const input = { files: [new File(['x'], 'notes.txt')], value: 'notes.txt' } as unknown as HTMLInputElement;
     component.upload(input);
@@ -134,7 +145,7 @@ test('admin page needs a purpose to read CVs and a complete, approved form to pu
     consentForms: () => of([draft]),
     documents: (...args: unknown[]) => { read.push(args); return of([]); },
     publishConsentForm: (...args: unknown[]) => { published.push(args); return of({ ...draft, status: 'Published' }); }
-  } }], Injector.NULL as any);
+  } }, { provide: PredictionService, useValue: {} }], Injector.NULL as any);
   try {
     const component = runInInjectionContext(injector, () => new CvAdminComponent());
     component.loadDocuments();

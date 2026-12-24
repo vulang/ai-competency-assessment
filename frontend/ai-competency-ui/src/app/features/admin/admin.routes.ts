@@ -34,6 +34,9 @@ import { FeatureService } from '../../core/features/feature.service';
            <a routerLink="/admin/annotation" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
               <i class="bi bi-highlighter me-2"></i> CV annotation
            </a>
+           <a routerLink="/admin/predictions" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
+              <i class="bi bi-cpu me-2"></i> CV analysis
+           </a>
            <a routerLink="/admin/questions/coverage" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
               <i class="bi bi-grid-3x3 me-2"></i> Bank coverage
            </a>
@@ -115,6 +118,10 @@ export const ADMIN_ROUTES: Routes = [
         {
             path: 'annotation',
             loadComponent: () => import('./annotation/annotation-admin.component').then(m => m.AnnotationAdminComponent)
+        },
+        {
+            path: 'predictions',
+            loadComponent: () => import('./predictions/predictions-admin.component').then(m => m.PredictionsAdminComponent)
         },
         {
             path: 'irt-analysis',

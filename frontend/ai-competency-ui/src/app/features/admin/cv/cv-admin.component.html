@@ -69,6 +69,7 @@
                         <td class="small">{{ d.createdAt | date:'short' }}</td>
                         <td class="text-nowrap">
                             <button class="btn btn-sm btn-outline-primary me-1" *ngIf="d.status === 'Ready' || d.status === 'NeedsReview'" (click)="open(d)">View</button>
+                            <button class="btn btn-sm btn-outline-secondary me-1" *ngIf="d.autoInferenceAllowed && d.source !== 'C'" (click)="analyze(d)">Analyse</button>
                             <button class="btn btn-sm btn-outline-secondary me-1" *ngIf="d.status !== 'Pending' && d.status !== 'Processing'" (click)="reprocess(d)">Reprocess</button>
                             <button class="btn btn-sm btn-link" (click)="showAudit(d.id)">Audit</button>
                         </td>

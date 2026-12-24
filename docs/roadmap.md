@@ -440,24 +440,26 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 8 — CV Analyzer trong hệ thống (serving và UI)
 
+**Trạng thái: Hoàn thành ngày 2026-12-24.** Chủ dự án đã chấp nhận phase và các quyết định kèm theo; cả bốn job [CI](https://github.com/vulang/ai-competency-assessment/actions/runs/51583909805) đều đạt cho commit `65f3d2c` của PR #12. Kiểm chứng Compose cục bộ đạt: CV đi từ upload qua hàng đợi đến hồ sơ 7 nhóm có span khi Tầng 3 tắt, Tầng 1 trả lời thay. Thời gian phân tích qua Tầng 1: p50 5 ms, p95 7 ms (50 CV tổng hợp); Tầng 3 trong lần chạy nghiên cứu Phase 6: p50 13,6 giây, p95 41,4 giây. Chưa gọi Tầng 3 thật qua dịch vụ vì chưa có `CV_TIER3_API_KEY`. `cv-bundle-v1.2` phục vụ nhánh E: span gắn với chỉ báo cho mọi tầng, thêm khoảng 1,6 giây mỗi CV (p50, 20 CV tổng hợp); câu khớp luật của Tầng 0 thay thế khi nhánh E không có span. Các quyết định: [phase-8-progress.md](phase-8-progress.md).
+
 **Liên hệ luận văn:** §2.15, §3.11, Phụ lục J.
 
 **Công việc — Backend và dịch vụ**
 
-- [ ] `cv_analyzer` nạp model bundle từ MLflow registry hoặc MinIO; endpoint `POST /analyze` trả về: 7 mức, xác suất theo ngưỡng, confidence, cờ abstain, span (offset, section, chỉ báo khớp), chỉ báo còn thiếu.
-- [ ] **Hàng đợi suy luận:** backend publish job lên RabbitMQ, `cv_worker` tiêu thụ, kết quả ghi lại và trạng thái được cập nhật (polling hoặc SignalR).
-- [ ] **Timeout và fallback:** Tầng 3 hoặc Tầng 2 lỗi/quá thời gian thì chuyển xuống Tầng 1, rồi Tầng 0; ghi `fallback_tier` (§2.15).
-- [ ] Bảng `cv_predictions (id, cv_id, model_version, dictionary_version, preprocessing_version, framework_version, timestamp, tier_used, fallback, per_group jsonb, latency_ms, llm_cost)` phục vụ audit.
-- [ ] Admin "Model registry": xem các phiên bản, đặt phiên bản active, rollback.
+- [x] `cv_analyzer` nạp model bundle từ MLflow registry hoặc MinIO; endpoint `POST /analyze` trả về: 7 mức, xác suất theo ngưỡng, confidence, cờ abstain, span (offset, section, chỉ báo khớp), chỉ báo còn thiếu.
+- [x] **Hàng đợi suy luận:** backend publish job lên RabbitMQ, `cv_worker` tiêu thụ, kết quả ghi lại và trạng thái được cập nhật (polling hoặc SignalR).
+- [x] **Timeout và fallback:** Tầng 3 hoặc Tầng 2 lỗi/quá thời gian thì chuyển xuống Tầng 1, rồi Tầng 0; ghi `fallback_tier` (§2.15).
+- [x] Bảng `cv_predictions (id, cv_id, model_version, dictionary_version, preprocessing_version, framework_version, timestamp, tier_used, fallback, per_group jsonb, latency_ms, llm_cost)` phục vụ audit.
+- [x] Admin "Model registry": xem các phiên bản, đặt phiên bản active, rollback.
 
 **Công việc — Frontend**
 
-- [ ] Ứng viên: tải CV (sau bước đồng thuận) → theo dõi trạng thái → **hồ sơ 7 chiều**, trong đó mức 0 hiển thị là "Không đủ bằng chứng" chứ không phải điểm thấp.
-- [ ] **Trình xem bằng chứng:** highlight span trong văn bản CV đã khử PII; bấm vào một nhóm để xem các span và chỉ báo được hỗ trợ.
-- [ ] **Khuyến nghị:** chỉ báo còn thiếu và gợi ý bổ sung CV hoặc học thêm; trạng thái `NEEDS_REVIEW` được hiển thị rõ ràng.
-- [ ] Admin: danh sách CV đã phân tích, lọc theo trạng thái, mở chi tiết, có thể gắn nhãn sửa (feedback loop cho active learning sau này).
+- [x] Ứng viên: tải CV (sau bước đồng thuận) → theo dõi trạng thái → **hồ sơ 7 chiều**, trong đó mức 0 hiển thị là "Không đủ bằng chứng" chứ không phải điểm thấp.
+- [x] **Trình xem bằng chứng:** highlight span trong văn bản CV đã khử PII; bấm vào một nhóm để xem các span và chỉ báo được hỗ trợ.
+- [x] **Khuyến nghị:** chỉ báo còn thiếu và gợi ý bổ sung CV hoặc học thêm; trạng thái `NEEDS_REVIEW` được hiển thị rõ ràng.
+- [x] Admin: danh sách CV đã phân tích, lọc theo trạng thái, mở chi tiết, có thể gắn nhãn sửa (feedback loop cho active learning sau này).
 
-**Tiêu chí hoàn thành:** chạy được end-to-end từ upload đến hồ sơ có span; tắt dịch vụ Tầng 2/3 thì hệ thống vẫn trả kết quả qua fallback; có số liệu p50/p95 thời gian xử lý.
+**Tiêu chí hoàn thành — đã đạt:** chạy được end-to-end từ upload đến hồ sơ có span; tắt dịch vụ Tầng 2/3 thì hệ thống vẫn trả kết quả qua fallback; có số liệu p50/p95 thời gian xử lý.
 
 ---
 

@@ -13,14 +13,14 @@ namespace AiCompetency.Api.Controllers;
 public sealed record CvConsentRequest(string Version, List<string>? Confirmations);
 
 /// <summary>
-/// A participant's own CVs: consent, upload, status, the de-identified result, deletion and withdrawal
-/// (thesis §2.4.3). Phase 3 stores and preprocesses only; no competency inference is made.
+/// A participant's own CVs: consent, upload, status, the de-identified result, the seven-group profile,
+/// deletion and withdrawal (thesis §2.4.3, §2.15).
 /// </summary>
 [ApiController]
 [Route("api/cv")]
 [Authorize(AuthenticationSchemes = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)]
 public sealed class CvController(ApplicationDbContext app, VaultDbContext vault, CvDataService data,
-    CvProcessingSignal signal, IOptions<CvOptions> options, ILogger<CvController> logger) : ControllerBase
+    CvPredictionService predictions, CvProcessingSignal signal, IOptions<CvOptions> options, ILogger<CvController> logger) : ControllerBase
 {
     private string UserId => CurrentUser.GetRequiredId(User);
 
@@ -122,7 +122,8 @@ public sealed class CvController(ApplicationDbContext app, VaultDbContext vault,
             data.Audit(CvActor.Subject, "list", CvPurpose.SelfAccess, subject.PseudoId, detail: $"{documents.Count} documents");
             await vault.SaveChangesAsync();
         }
-        return Ok(documents.Select(d => CvViews.Summary(d, files.GetValueOrDefault(d.Id))));
+        var analyses = await predictions.StatusesAsync(documents.Select(d => d.Id).ToList());
+        return Ok(documents.Select(d => CvViews.Summary(d, files.GetValueOrDefault(d.Id), analyses.GetValueOrDefault(d.Id))));
     }
 
     /// <summary>Processing state only (no CV content), for polling.</summary>
@@ -134,8 +135,47 @@ public sealed class CvController(ApplicationDbContext app, VaultDbContext vault,
         return Ok(new
         {
             document.Id, document.Status, QualityFlags = CvViews.Json(document.QualityFlags), document.AutoInferenceAllowed,
-            document.PreprocessingVersion, document.ErrorCode, document.ProcessedAt
+            document.PreprocessingVersion, document.ErrorCode, document.ProcessedAt,
+            AnalysisStatus = (await predictions.StatusesAsync([id])).GetValueOrDefault(id)
         });
+    }
+
+    /// <summary>
+    /// The seven-group profile of the current text. Level 0 means insufficient evidence in the CV, and a
+    /// group in NEEDS_REVIEW has no level.
+    /// </summary>
+    [HttpGet("{id:guid}/profile")]
+    public async Task<IActionResult> Profile(Guid id, CancellationToken token)
+    {
+        var document = await OwnDocumentAsync(id);
+        if (document == null) return NotFound();
+        var prediction = await predictions.CurrentAsync(document, token);
+        if (prediction == null) return NotFound(new { error = "not_analysed" });
+        data.Audit(CvActor.Subject, "read_profile", CvPurpose.SelfAccess, document.PseudoId, document.Id);
+        await vault.SaveChangesAsync(token);
+        return Ok(new
+        {
+            prediction.Status, prediction.ErrorCode, prediction.ModelVersion, prediction.FrameworkVersion, prediction.TierUsed,
+            prediction.Fallback, prediction.CompletedAt,
+            Groups = CvProfileViews.Groups(prediction, await CvProfileViews.FrameworkAsync(app, prediction.FrameworkVersion, token), forStaff: false)
+        });
+    }
+
+    /// <summary>Requests an analysis for a CV without one, e.g. uploaded before a model was active, or after a failure.</summary>
+    [HttpPost("{id:guid}/analyze")]
+    public async Task<IActionResult> Analyze(Guid id, CancellationToken token)
+    {
+        var document = await OwnDocumentAsync(id);
+        if (document == null) return NotFound();
+        if ((await predictions.CurrentAsync(document, token))?.Status is { } status && status != CvPredictionStatus.Failed)
+            return Conflict(new { error = "already_analysed" });
+        var (prediction, error) = await predictions.CreateAsync(document, CvPredictionTrigger.Candidate, token);
+        if (prediction == null) return Conflict(new { error });
+        await app.SaveChangesAsync(token);
+        data.Audit(CvActor.Subject, "request_analysis", CvPurpose.SelfAccess, document.PseudoId, document.Id, prediction.ModelVersion);
+        await vault.SaveChangesAsync(token);
+        await predictions.PublishAsync(prediction, token);
+        return Accepted($"/api/cv/{id}/profile", new { prediction.Status });
     }
 
     /// <summary>The de-identified result, so the participant can check what is kept for research.</summary>
@@ -190,10 +230,11 @@ internal static class CvViews
         form.RetentionMonths, Confirmations = Json(form.Confirmations), form.ApprovedBy, form.ApprovalNotes, form.PublishedAt
     };
 
-    public static object Summary(CvDocument d, CvFile? file) => new
+    public static object Summary(CvDocument d, CvFile? file, string? analysisStatus) => new
     {
         d.Id, FileName = file?.OriginalFileName, d.Format, d.Status, QualityFlags = Json(d.QualityFlags), d.AutoInferenceAllowed,
-        d.PreprocessingVersion, d.ErrorCode, d.CreatedAt, d.ProcessedAt, PurgeAfter = file?.PurgeAfter, OriginalDeleted = file == null
+        d.PreprocessingVersion, d.ErrorCode, d.CreatedAt, d.ProcessedAt, PurgeAfter = file?.PurgeAfter, OriginalDeleted = file == null,
+        AnalysisStatus = analysisStatus
     };
 
     public static object Detail(CvDocument d, CvFile? file) => new

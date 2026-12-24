@@ -4,7 +4,8 @@ Fits the final fallback Tier 1 model (TF-IDF + Logistic Regression cumulative) o
 CVs using the modal nested-CV hyperparameters from Phase 5, copies the pinned lexicon (cv-lexicon-v1)
 and framework (cv-v1), records calibrator temperatures (T) and two-condition abstention threshold (tau)
 from the Phase 7 ensemble run, optionally includes Branch E indicator embeddings (.npz), and writes a
-SHA-256-verified bundle.json.
+SHA-256-verified bundle.json. With --base-bundle it fits nothing: the new version is that bundle plus the
+Branch E models written by `export_branch_e`.
 
 No API keys and no CV text are written into the bundle.
 
@@ -13,6 +14,9 @@ Usage:
     --version cv-bundle-v1 \\
     --ensemble-run data/cv-private/runs/<ensemble_run> \\
     --out data/cv-private/bundles/cv-bundle-v1
+  python -m cv_analyzer.research.package_bundle \\
+    --version cv-bundle-v1.2 --base-bundle data/cv-private/bundles/cv-bundle-v1.1 \\
+    --branch-e-export data/cv-private/branch-e/v1 --out data/cv-private/bundles/cv-bundle-v1.2
 """
 from __future__ import annotations
 
@@ -26,7 +30,7 @@ from typing import Any
 import joblib
 import yaml
 
-from ..bundle import BUNDLE_SCHEMA_VERSION, sha256_file, verify_bundle
+from ..bundle import BRANCH_E_FOLDER, BRANCH_E_PREFIX, BUNDLE_SCHEMA_VERSION, sha256_file, verify_bundle
 from ..preprocessing.pipeline import PREPROCESSING_VERSION
 from . import baselines, tier0, tier1
 from .dataset import GROUPS
@@ -134,6 +138,10 @@ def package_bundle(
         {"final_tau": 0.70, "require_span": True, "oof_selective": {}},
     )
 
+    abstention = ensemble_result.get("abstention") or {}
+    tau_by_tier = {tier: float(abstention[name]["final_tau"]) for tier, name in
+                   [("tier3", primary_model), ("tier1", "logreg-cumulative"), ("tier0", "tier0")] if name in abstention}
+
     # Sanitize Tier 3 runtime settings (strip any api_key_env or credentials if present).
     tier3_safe = None
     if tier3_config:
@@ -168,6 +176,7 @@ def package_bundle(
         "calibration": cal_map,
         "abstention": {
             "tau": float(ab_entry["final_tau"]),
+            "tau_by_tier": tau_by_tier,
             "require_valid_span": bool(ab_entry.get("require_span", True)),
             "abstain_action": "NEEDS_REVIEW",
             "oof_selective": ab_entry.get("oof_selective"),
@@ -180,11 +189,31 @@ def package_bundle(
     return out_dir
 
 
+def add_branch_e(base: Path, export: Path, bundle_version: str, out_dir: Path) -> Path:
+    """A new version of a bundle: its artifacts and settings unchanged, plus exported Branch E models."""
+    manifest = json.loads(json.dumps(verify_bundle(base).manifest))
+    shutil.copytree(export, out_dir / BRANCH_E_FOLDER)
+    for entry in manifest["artifacts"].values():
+        (out_dir / entry["path"]).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(base / entry["path"], out_dir / entry["path"])
+    for source in sorted(p for p in export.rglob("*") if p.is_file()):
+        name = source.relative_to(export).as_posix()
+        manifest["artifacts"][f"{BRANCH_E_PREFIX}{name}"] = {"path": f"{BRANCH_E_FOLDER}/{name}", "sha256": sha256_file(source)}
+    manifest.update(bundle_version=bundle_version, created_at=datetime.now(timezone.utc).isoformat(),
+                    base_bundle=manifest["bundle_version"],
+                    branch_e=json.loads((export / "branch-e.json").read_text(encoding="utf-8")))
+    (out_dir / "bundle.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    verify_bundle(out_dir)
+    return out_dir
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--version", required=True, help="bundle version id, e.g. cv-bundle-v1")
-    parser.add_argument("--ensemble-run", type=Path, required=True, help="finished Phase 7 ensemble run directory")
+    parser.add_argument("--ensemble-run", type=Path, help="finished Phase 7 ensemble run directory")
+    parser.add_argument("--base-bundle", type=Path, help="existing bundle to extend with --branch-e-export")
     parser.add_argument("--branch-e-run", type=Path, default=None, help="optional finished Phase 7 Branch E run directory")
+    parser.add_argument("--branch-e-export", type=Path, help="folder written by export_branch_e, with --base-bundle")
     parser.add_argument("--tier3-config", type=Path, default=Path("src/cv_analyzer/research/configs/tier3-cvds-v2.yaml"))
     parser.add_argument("--tier1-run", type=Path, default=Path("data/cv-private/runs/20261213T121810Z-62ba118a"))
     parser.add_argument("--manifest", type=Path, default=Path("data/cv-dataset/cvds-v2/manifest.json"))
@@ -194,6 +223,12 @@ def main() -> None:
     parser.add_argument("--primary-model", default="tier3-evidence-gated")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if bool(args.base_bundle) != bool(args.branch_e_export) or bool(args.base_bundle) == bool(args.ensemble_run):
+        parser.error("give either --ensemble-run, or --base-bundle with --branch-e-export")
+    if args.base_bundle:
+        dest = add_branch_e(args.base_bundle, args.branch_e_export, args.version, args.out)
+        print(f"Packaged and verified bundle {args.version} at {dest}")
+        return
 
     dev = load_dev(baselines._path(str(args.manifest)), baselines._path(str(args.splits_dir)))
     ens_res = json.loads((args.ensemble_run / "results.json").read_text(encoding="utf-8"))

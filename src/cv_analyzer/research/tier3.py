@@ -138,7 +138,7 @@ def check(reply: str | None, framework: dict, text: str) -> dict:
         confidence = item.get("confidence")
         confidence = float(confidence) if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) \
             and 0 <= confidence <= 1 else None
-        spans, quotes, hallucinated = [], 0, 0
+        spans, evidence, quotes, hallucinated = [], [], 0, 0
         entries = item.get("rationale_span") if isinstance(item.get("rationale_span"), list) else []
         for entry in entries:
             quote = entry.get("quote") if isinstance(entry, dict) else entry
@@ -150,9 +150,13 @@ def check(reply: str | None, framework: dict, text: str) -> dict:
                 hallucinated += 1
             else:
                 spans.append(located)
+                indicator = entry.get("indicator") if isinstance(entry, dict) else None
+                evidence.append({"start": located[0], "end": located[1],
+                                 "indicator": indicator if indicator in indicators else None})
         missing = item.get("missing_indicators") if isinstance(item.get("missing_indicators"), list) else []
         result["groups"][code] = {
-            "level": level, "confidence": confidence, "spans": spans, "quotes": quotes, "hallucinated": hallucinated,
+            "level": level, "confidence": confidence, "spans": spans, "evidence": evidence, "quotes": quotes,
+            "hallucinated": hallucinated,
             "missing_indicators": [m for m in missing if isinstance(m, str) and m in indicators],
             "valid": code in by_code and level is not None,
         }

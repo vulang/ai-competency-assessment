@@ -58,12 +58,16 @@
                     <ng-container *ngIf="d.purgeAfter"> · original kept until {{ d.purgeAfter | date:'mediumDate' }}</ng-container>
                 </span>
                 <span class="status" [attr.data-status]="d.status">{{ statusLabel(d) }}</span>
+                <span class="muted" *ngIf="isAnalysing(d)">Your competency profile is being prepared.</span>
+                <span class="muted" *ngIf="d.status === 'Ready' && d.analysisStatus === 'Failed'">The analysis did not succeed.</span>
                 <span class="muted" *ngIf="d.errorCode">{{ errorText(d.errorCode) }}</span>
                 <ul class="flags" *ngIf="d.qualityFlags?.length">
                     <li *ngFor="let f of d.qualityFlags" [class.blocking]="isBlocking(f)">{{ flagText[f] ?? f }}</li>
                 </ul>
             </div>
             <div class="cv-actions">
+                <a class="btn btn-primary" *ngIf="d.status === 'Ready' && d.analysisStatus === 'Done'" [routerLink]="['/candidate/cv', d.id, 'profile']">Competency profile</a>
+                <button class="btn btn-text" *ngIf="d.status === 'Ready' && d.autoInferenceAllowed && (!d.analysisStatus || d.analysisStatus === 'Failed')" (click)="analyze(d)">Analyse</button>
                 <button class="btn btn-text" *ngIf="d.status === 'Ready' || d.status === 'NeedsReview'" (click)="view(d.id)">View</button>
                 <button class="btn btn-text danger" (click)="remove(d)">Delete</button>
             </div>

@@ -1,3 +1,5 @@
+import { AnalysisStatus } from './prediction.model';
+
 export type CvStatus = 'Pending' | 'Processing' | 'Ready' | 'NeedsReview' | 'Failed';
 
 export interface CvConsentConfirmation {
@@ -35,6 +37,7 @@ export interface CvStatusView {
   preprocessingVersion: string | null;
   errorCode: string | null;
   processedAt: string | null;
+  analysisStatus: AnalysisStatus | null;
 }
 
 export interface CvSummary extends CvStatusView {

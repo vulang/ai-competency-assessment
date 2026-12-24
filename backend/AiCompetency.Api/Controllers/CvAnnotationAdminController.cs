@@ -178,7 +178,7 @@ public sealed class CvAnnotationAdminController(ApplicationDbContext app, VaultD
         var sections = JsonSerializer.Deserialize<List<JsonElement>>(document.Sections ?? "[]") ?? [];
         var spans = (request.Spans ?? []).Select(s => new CvSpan(s.Start, s.End, SectionAt(sections, s.Start), s.Indicator))
             .DistinctBy(s => (s.Start, s.End, s.Indicator)).OrderBy(s => s.Start).ToList();
-        var error = CvAnnotationRules.ValidateAdjudication(request.Level, spans, document.Text.Length,
+        var error = CvAnnotationRules.ValidateAdjudication(request.Level, spans, CvOffsets.Length(document.Text),
             frameworkGroup.Indicators.Select(i => i.Code).ToHashSet());
         if (error != null) return BadRequest(new { error });
 

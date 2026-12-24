@@ -2,7 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from conftest import spec_for
+from conftest import needs_ocr, spec_for
 from fastapi.testclient import TestClient
 
 from cv_analyzer.app import main
@@ -76,6 +76,7 @@ def test_api_preprocess_and_errors(monkeypatch):
     assert client.post("/preprocess", files={"file": ("a.pdf", b"%PDF-1.4 0123456789")}).status_code == 413
 
 
+@needs_ocr
 def test_synthetic_corpus_meets_the_recall_target(tmp_path):
     """Development check only; thesis figures come from real hand-labelled CVs."""
     count = len(synthetic.FORMATS) * 2

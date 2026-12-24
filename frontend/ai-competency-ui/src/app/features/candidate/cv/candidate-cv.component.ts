@@ -7,11 +7,13 @@ import {
   ACCEPTED_TYPES, BLOCKING_FLAGS, FLAG_TEXT, IN_PROGRESS, cvError, errorText, formatBytes, sectionBlocks, tokenSegments,
   uploadProblem
 } from '../../../core/cv/cv-display';
+import { PredictionService } from '../../../core/cv/prediction.service';
+import { ANALYSIS_IN_PROGRESS, predictionError } from '../../../core/cv/profile-display';
 import { CvConsentState, CvDetail, CvSummary } from '../../../models/cv.model';
 
 /**
  * A participant's CVs (thesis §2.4.3): consent first, then upload, processing status and the
- * de-identified text kept for research. No competency inference is shown in Phase 3.
+ * de-identified text kept for research. The competency profile has its own page.
  */
 @Component({
   selector: 'app-candidate-cv',
@@ -22,6 +24,7 @@ import { CvConsentState, CvDetail, CvSummary } from '../../../models/cv.model';
 })
 export class CandidateCvComponent {
   private readonly service = inject(CvService);
+  private readonly predictions = inject(PredictionService);
   private poll: ReturnType<typeof setInterval> | null = null;
 
   readonly acceptedTypes = ACCEPTED_TYPES;
@@ -107,9 +110,9 @@ export class CandidateCvComponent {
     });
   }
 
-  /** Refreshes the status of CVs still being processed; polling stops when none is left. */
+  /** Refreshes the status of CVs still being processed or analysed; polling stops when none is left. */
   refreshPending(): void {
-    const pending = this.documents().filter(d => IN_PROGRESS.includes(d.status));
+    const pending = this.documents().filter(d => this.inProgress(d));
     if (!pending.length) { this.stopPolling(); return; }
     for (const document of pending) {
       this.service.status(document.id).subscribe({
@@ -154,6 +157,18 @@ export class CandidateCvComponent {
     });
   }
 
+  analyze(document: CvSummary): void {
+    this.clear();
+    this.predictions.analyze(document.id).subscribe({
+      next: () => { this.message.set('The CV was queued for analysis.'); this.loadDocuments(); },
+      error: (error: HttpErrorResponse) => this.error.set(predictionError(error, 'Could not request an analysis.'))
+    });
+  }
+
+  isAnalysing(document: CvSummary): boolean {
+    return ANALYSIS_IN_PROGRESS.includes(document.analysisStatus ?? '');
+  }
+
   isBlocking(flag: string): boolean {
     return BLOCKING_FLAGS.includes(flag);
   }
@@ -168,8 +183,12 @@ export class CandidateCvComponent {
     }
   }
 
+  private inProgress(document: CvSummary): boolean {
+    return IN_PROGRESS.includes(document.status) || this.isAnalysing(document);
+  }
+
   private ensurePolling(): void {
-    if (this.poll || !this.documents().some(d => IN_PROGRESS.includes(d.status))) return;
+    if (this.poll || !this.documents().some(d => this.inProgress(d))) return;
     this.poll = setInterval(() => this.refreshPending(), 3000);
   }
 
