@@ -93,4 +93,5 @@ All on 2026-12-24, on the development machine (Apple silicon, Docker).
   consenting participants, and the public resumes belong to people who cannot take the test. The software is ready, but the
   table stays `[Cập nhật]` until such data exists or the thesis presents this part as a demonstration.
 - The consent form must be completed and published before participants can upload CVs (Phase 8, decision 5).
-- The thesis text (§2.12, §2.15, §3.9, §3.11) does not describe rule `int-v1` yet.
+- `docs/Luanvan_v8_15_CV_Test_SongSong.docx` is a draft for the owner's review: §2.12 (rule `int-v1`), §2.15 (design), §3.9
+  (planned analysis and its limits) and §3.11 (checks with synthetic data).
