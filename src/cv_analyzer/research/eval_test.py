@@ -542,7 +542,8 @@ def stage_finalize(
     # Evaluate on the 53 clean test CVs (excluding the 3 Appendix G.3.3 prompt-example test CVs).
     clean_mask = np.array([not any(doc_id.startswith(pref) for pref in PROMPT_EXAMPLE_TEST_PREFIXES) for doc_id in test.ids])
     excluded_ids = [doc_id for doc_id, keep in zip(test.ids, clean_mask) if not keep]
-    test_53 = test.subset(clean_mask)
+    clean_idx = np.where(clean_mask)[0]
+    test_53 = test.subset(clean_idx)
     models_53 = {
         name: {"levels": m["levels"][:, clean_mask, :], "confidence": m["confidence"][:, clean_mask, :], "params": None}
         for name, m in eval_models.items()
@@ -583,8 +584,8 @@ def stage_finalize(
     # Render Table 3.8 (all 56 test CVs) + addendum for 53 clean test CVs.
     rows_spec = ens_cfg["table_3_8"]
     tbl_md = ensemble.table_3_8(result, rows_spec).replace(
-        f"OOF 5-fold × 5-seed, fold hash `locked-test-`",
-        "tập test khóa kín mở một lần duy nhất",
+        f"- {result['dataset']}: {result['documents']} CV phát triển (OOF 5-fold × 5-seed, fold hash `locked-test-`); tập test khóa chưa được mở.",
+        f"- {result['dataset']}: {result['documents']} CV test khóa kín mở một lần duy nhất (bundle `{bundle.version}`, toàn bộ tham số/nhiệt độ T/ngưỡng τ đóng băng từ tập phát triển 338 CV).",
     )
     tbl_md += "\n### Kiểm tra độ nhạy khi loại 3 CV nguồn ví dụ trong prompt (Phụ lục G.3.3, n = 53)\n\n"
     tbl_md += "| Mô hình | Macro-F1 (7g / 5g) trên 56 CV | Macro-F1 (7g / 5g) trên 53 CV | QWK (56 → 53) | MAE (56 → 53) |\n|---|---|---|---|---|\n"

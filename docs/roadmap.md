@@ -415,24 +415,26 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 7 — Nhánh bằng chứng E, tổng hợp, hiệu chỉnh và abstention
 
+**Trạng thái: Hoàn thành ngày 2026-12-24.** Nhánh E (`hybrid-xlmr-bge-m3-sup`) đạt F1 span 0,49 trên 338 CV phát triển OOF (0,54 trên 56 CV test khóa), 100% kết luận có ≥ 1 span, Macro-F1 0,61 (0,55 trên 5 nhóm học được), và **83,3% bằng chứng được chuyên gia chấp nhận** (40/48; CI 95%: 70,4–91,3%; 95,8% cho span do cả Luật và BIO đồng thuận). Bộ mô hình đóng gói có phiên bản `cv-bundle-v1` (chọn `tier3-evidence-gated` làm tuyến chính với `T = 0,61`, `τ = 0,75`, chuỗi fallback `tier3 → tier1 → tier0` + Nhánh E) đã được chủ dự án phê duyệt, sau đó mở tập test khóa (`test.jsonl`, 56 CV) một lần duy nhất cho Bảng 3.8: Tầng 3 + kiểm chứng đạt Macro-F1 0,64 (0,62 nhóm học được), QWK 0,61, MAE 0,08, Coverage 97,0%, vượt mọi tầng (CI 95% ghép cặp loại trừ 0; giữ nguyên ở 0,63 / 0,60 khi loại 3 CV nguồn ví dụ ở Phụ lục G.3.3). Luận văn cập nhật §3.7–§3.8 tại `Luanvan_v8_12_CV_Test_SongSong.docx`. Chi tiết: [phase-7-progress.md](phase-7-progress.md).
+
 **Liên hệ luận văn:** §1.5.4–1.5.5, §2.10, §2.11, §3.7, §3.8.
 
 **Công việc — Nhánh E**
 
-- [ ] **Bước 1, trích xuất span:** luật (dùng lại Tầng 0) + **token classifier PhoBERT** (BIO: SKILL/TOOL/METHOD/ACTION/OUTCOME), học từ span người gán nhãn đã đánh dấu (giám sát xa từ từ điển nếu ít dữ liệu).
-- [ ] **Bước 2, đối sánh ngữ nghĩa:** nhúng span và chỉ báo hành vi (ứng viên: `bkai-foundation-models/vietnamese-bi-encoder`, `BAAI/bge-m3`, `intfloat/multilingual-e5-base`); lưu embedding chỉ báo trong **Qdrant** theo `framework_version`; xếp hạng lại cặp gần ngưỡng bằng cross-encoder (`BAAI/bge-reranker-v2-m3` hoặc fine-tune trên cặp chuyên gia).
-- [ ] **Suy mức từ chỉ báo:** điểm mỗi chỉ báo dựa trên số lượng, độ đa dạng và độ mạnh bằng chứng; mức nhóm là mức cao nhất có đủ chỉ báo được hỗ trợ. Sinh danh sách **chỉ báo còn thiếu**, sắp theo khoảng cách tới mức mục tiêu (§2.1).
-- [ ] Đánh giá: precision/recall/F1 span, tỷ lệ kết luận có ít nhất 1 span, macro-F1 suy mức từ nhánh E, tỷ lệ bằng chứng được chuyên gia chấp nhận (**Bảng 3.7**).
+- [x] **Bước 1, trích xuất span:** luật (dùng lại Tầng 0) + **token classifier PhoBERT** (BIO: SKILL/TOOL/METHOD/ACTION/OUTCOME), học từ span người gán nhãn đã đánh dấu (giám sát xa từ từ điển nếu ít dữ liệu). — *`research/branch_e.py`: BIO nhị phân `O/B-EVIDENCE/I-EVIDENCE` trên 992 gold spans (`phobert-base` và đối sánh `xlm-roberta-base`), lọc mảnh ngắn (`min_span_chars=20`, `min_span_words=3`), luật `cv-lexicon-v1` gắn siêu dữ liệu 5 loại tín hiệu.*
+- [x] **Bước 2, đối sánh ngữ nghĩa:** nhúng span và chỉ báo hành vi (ứng viên: `bkai-foundation-models/vietnamese-bi-encoder`, `BAAI/bge-m3`, `intfloat/multilingual-e5-base`); lưu embedding chỉ báo trong **Qdrant** theo `framework_version`; xếp hạng lại cặp gần ngưỡng bằng cross-encoder (`BAAI/bge-reranker-v2-m3` hoặc fine-tune trên cặp chuyên gia). — *`research/indicators.py`: `QdrantIndicatorStore` (REST), đối sánh 3 bi-encoder (`bge-m3` tốt nhất); thực nghiệm cho thấy `bge-reranker-v2-m3` zero-shot làm tụt R@1 (`0,118 → 0,044`), thay bằng `SupervisedIndicatorMatcher` OOF học trên cặp `(span, indicator)` của train fold nâng R@1 lên `0,472` (R@5 `0,777`, Group@1 `0,677`).*
+- [x] **Suy mức từ chỉ báo:** điểm mỗi chỉ báo dựa trên số lượng, độ đa dạng và độ mạnh bằng chứng; mức nhóm là mức cao nhất có đủ chỉ báo được hỗ trợ. Sinh danh sách **chỉ báo còn thiếu**, sắp theo khoảng cách tới mức mục tiêu (§2.1). — *Có phạt mục liệt kê (`list_penalty`) chống shortcut và thưởng đa dạng câu/section.*
+- [x] Đánh giá: precision/recall/F1 span, tỷ lệ kết luận có ít nhất 1 span, macro-F1 suy mức từ nhánh E, tỷ lệ bằng chứng được chuyên gia chấp nhận (**Bảng 3.7**). — *Phiếu chấm HTML 48 mẫu phân tầng (`evidence-review-worksheet.html`), chủ dự án chấm đạt 83,3% chặt / 89,6% tính cả một phần.*
 
 **Công việc — Tổng hợp và abstention**
 
-- [ ] Ensemble/stacking **chỉ trên out-of-fold predictions** (§2.11).
-- [ ] Hiệu chỉnh xác suất bằng temperature scaling trên validation; báo cáo ECE và reliability diagram.
-- [ ] **Abstention 2 điều kiện:** confidence < τ **hoặc** không có span hợp lệ thì trả về mức 0 hoặc trạng thái `NEEDS_REVIEW` ("cần đánh giá bổ sung"), không ép thành Basic. Chọn τ trên validation theo đường coverage–accuracy.
-- [ ] Phân tích lỗi (§3.8): CV lệch từ 2 mức trở lên, lỗi 0 → Intermediate/Advanced, lỗi shortcut từ khóa (CV chỉ liệt kê công cụ).
-- [ ] Sinh **Bảng 3.8** (so sánh tổng hợp các tầng và ensemble, gồm coverage và thời gian/CV).
+- [x] Ensemble/stacking **chỉ trên out-of-fold predictions** (§2.11). — *`research/ensemble.py`: ordinal cumulative stacker thuần OOF cho cả `ensemble-offline` (T0+1+2+E, vượt mọi tầng không LLM trên QWK/MAE của tập test) và `ensemble-full` (thua Tầng 3 đơn lẻ trên tập test, khẳng định chọn `tier3-evidence-gated` làm tuyến chính).*
+- [x] Hiệu chỉnh xác suất bằng temperature scaling trên validation; báo cáo ECE và reliability diagram. — *`research/calibration.py`: OOF temperature scaling + đồ thị reliability dạng SVG; trên dev, ECE của Tầng 3 giảm `0,0525 → 0,0152` (`T = 0,61`).*
+- [x] **Abstention 2 điều kiện:** confidence < τ **hoặc** không có span hợp lệ thì trả về mức 0 hoặc trạng thái `NEEDS_REVIEW` ("cần đánh giá bổ sung"), không ép thành Basic. Chọn τ trên validation theo đường coverage–accuracy. — *Trên tập test khóa với `T, τ` đóng băng: Tầng 3 đạt Coverage 97,0%, Selective Acc 94,39%, Selective FER 0,69%; `ensemble-offline` đạt Coverage 86,0%, Selective Acc 95,55%, Selective FER 0,00%.*
+- [x] Phân tích lỗi (§3.8): CV lệch từ 2 mức trở lên, lỗi 0 → Intermediate/Advanced, lỗi shortcut từ khóa (CV chỉ liệt kê công cụ). — *`research/error_analysis.py` trên cả 338 CV phát triển và 56 CV test khóa.*
+- [x] Sinh **Bảng 3.8** (so sánh tổng hợp các tầng và ensemble, gồm coverage và thời gian/CV). — *`research/eval_test.py` mở `test.jsonl` một lần duy nhất (kèm kiểm tra độ nhạy 53 CV).*
 
-**Tiêu chí hoàn thành:** cấu hình suy luận cuối cùng được chọn, gồm mô hình + calibrator + τ + phiên bản từ điển, đóng gói thành một **model bundle** có version để đưa vào P8.
+**Tiêu chí hoàn thành — đã đạt:** cấu hình suy luận cuối cùng được đóng gói thành `cv-bundle-v1` (`src/cv_analyzer/bundle.py`, `research/package_bundle.py`, có kiểm tra SHA-256 mọi artifact và chặn lộ credential) sẵn sàng cho Phase 8.
 
 ---
 

@@ -128,12 +128,13 @@ def analyze_model(
 
 
 def render_markdown(report: dict[str, Any]) -> str:
+    cells = report["documents"] * len(GROUPS)
     lines = [
         "# Phân tích lỗi chi tiết (§3.8)",
         "",
-        f"Bộ dữ liệu: `{report['dataset']}` ({report['documents']} CV phát triển; 2.366 ô CV × nhóm mỗi lượt).",
+        f"Bộ dữ liệu: `{report['dataset']}` ({report['documents']} CV; {cells:,} ô CV × nhóm mỗi lượt).".replace(",", "."),
         "",
-        "## Tổng hợp số lỗi trung bình mỗi lượt lặp (trên 2.366 ô)",
+        f"## Tổng hợp số lỗi trung bình mỗi lượt lặp (trên {cells:,} ô)".replace(",", "."),
         "",
         "| Mô hình | Tổng lỗi | Lệch ≥ 2 mức | 0 → Interm/Adv | 0 → Basic | Lỗi shortcut (chỉ liệt kê công cụ) | Bỏ sót bằng chứng (≥1 → 0) |",
         "|---|---|---|---|---|---|---|",
