@@ -1,6 +1,8 @@
 # Phase 8 — CV analysis in the system (serving and UI)
 
-Status: **implemented on 2026-12-24; waiting for the project owner's acceptance and a CI run.** Thesis §2.15,
+Status: **complete on 2026-12-24.** The project owner accepted the phase and the decisions below. All four
+[CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/51583909805) passed for commit
+`65f3d2c` of PR #12. A live Tier 3 call through the service is still untested (see [Checks](#checks)). Thesis §2.15,
 §3.11, Appendix J.
 
 ## What was built
@@ -42,7 +44,7 @@ first error. Tier 3 is skipped when it has no key (`CV_TIER3_API_KEY`), when the
   and the reasons.
 - Suggestions are the indicators of the next level that the CV does not show.
 
-## Decisions to confirm
+## Decisions (accepted by the project owner)
 
 1. **`cv-bundle-v1.2` is the bundle to activate.** It is v1.1 plus the Branch E models, which the owner decided on
    2026-12-24 to keep in the served system; see [Branch E models](#branch-e-models).
