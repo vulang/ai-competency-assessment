@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AiCompetency.Api.Data;
 using AiCompetency.Api.Models;
 using AiCompetency.Api.Services;
@@ -148,7 +149,7 @@ public sealed class CvPredictionAdminController(ApplicationDbContext app, VaultD
         {
             prediction.Id, prediction.CvId, document.PseudoId, document.Source, prediction.Status, prediction.Trigger, prediction.ModelVersion,
             prediction.DictionaryVersion, prediction.PreprocessingVersion, prediction.FrameworkVersion, prediction.TierUsed,
-            prediction.Fallback, prediction.FallbackReason, TierAttempts = CvViews.Json(prediction.TierAttempts), prediction.NeedsReview,
+            prediction.Fallback, prediction.FallbackReason, TierAttempts = TierAttempts(prediction), prediction.NeedsReview,
             prediction.LatencyMs, prediction.LlmModel, prediction.LlmCost, prediction.Attempts, prediction.ErrorCode,
             prediction.RequestedAt, prediction.StartedAt, prediction.CompletedAt,
             Text = textCurrent ? document.Text : null, Sections = textCurrent ? CvViews.Json(document.Sections) : null,
@@ -156,6 +157,9 @@ public sealed class CvPredictionAdminController(ApplicationDbContext app, VaultD
             Feedback = feedback.Select(f => new { Group = f.GroupCode, f.Level, f.Note, f.UpdatedAt })
         });
     }
+
+    private static List<CvAnalyzerTierAttempt>? TierAttempts(CvPrediction prediction) => prediction.TierAttempts == null
+        ? null : JsonSerializer.Deserialize<List<CvAnalyzerTierAttempt>>(prediction.TierAttempts, CvAnnotationRules.Json);
 
     /// <summary>Records a corrected level for one group, for later active learning. The prediction is unchanged.</summary>
     [HttpPut("predictions/{id:guid}/feedback")]

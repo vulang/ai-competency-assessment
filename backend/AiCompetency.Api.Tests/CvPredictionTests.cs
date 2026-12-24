@@ -146,6 +146,7 @@ public class CvPredictionTests(CvPredictionFixture fixture) : IClassFixture<CvPr
         Assert.Equal("Done", await WaitForAnalysis(candidate, id));
         Assert.Equal("purpose_required", await CvIntakeTests.Error(await admin.GetAsync($"/api/admin/cv/predictions/{rerun}")));
         var detail = await admin.GetFromJsonAsync<JsonElement>($"/api/admin/cv/predictions/{rerun}?purpose=quality_review");
+        Assert.Equal(40, detail.GetProperty("tierAttempts")[0].GetProperty("latencyMs").GetInt32());
         Assert.Equal(("tier3", 0.0008m), (detail.GetProperty("tierUsed").GetString(), detail.GetProperty("llmCost").GetDecimal()));
         Assert.Equal(1, Group(detail, "DATA").GetProperty("details").GetProperty("predictedLevel").GetInt32());
         var audit = (await admin.GetFromJsonAsync<JsonElement>($"/api/admin/cv/audit?documentId={id}")).EnumerateArray()
