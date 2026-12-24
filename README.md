@@ -100,12 +100,12 @@ Analysis needs a model bundle in the MinIO bucket `cv-models`. Bundles are built
 
 ```bash
 CV_MODELS_ENDPOINT=localhost:9000 CV_MODELS_ACCESS_KEY=minio CV_MODELS_SECRET_KEY=minio123 PYTHONPATH=src \
-  .venv/bin/python -m cv_analyzer.serving.publish data/cv-private/bundles/cv-bundle-v1.1
+  .venv/bin/python -m cv_analyzer.serving.publish data/cv-private/bundles/cv-bundle-v1.2
 ```
 
 Then open **CV analysis → Model registry** (`/admin/predictions`), choose **Look for new versions** and activate the version. Activating an earlier version rolls back. Published versions cannot be overwritten.
 
-The bundle's primary model is an LLM (Tier 3). It is used when `CV_TIER3_API_KEY` is set in `infra/.env` and, for participants' CVs, when PII recall has been verified for the preprocessing version (`/admin/annotation`). Otherwise the local Tier 1 model answers, and Tier 0 rules if that fails. The profile records which tier was used.
+The bundle's primary model is an LLM (Tier 3). It is used when `CV_TIER3_API_KEY` is set in `infra/.env` and, for participants' CVs, when PII recall has been verified for the preprocessing version (`/admin/annotation`). Otherwise the local Tier 1 model answers, and Tier 0 rules if that fails. The profile records which tier was used. `cv-bundle-v1.2` also runs the Branch E models, which link the evidence to behavior indicators; give cv-analyzer about 5 GB of memory for it.
 
 ## Checks
 

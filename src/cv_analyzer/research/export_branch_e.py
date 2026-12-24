@@ -5,7 +5,7 @@ seed and early-stopping split, and thresholds tuned on the development CVs. The 
 
 It fine-tunes XLM-R, so it runs on a CUDA machine only:
   PYTHONPATH=src python -m cv_analyzer.research.export_branch_e --out data/cv-private/branch-e/v1
-  PYTHONPATH=src python -m cv_analyzer.research.package_bundle ... --branch-e-export data/cv-private/branch-e/v1
+`package_bundle --base-bundle ... --branch-e-export ...` adds the result to a bundle.
 """
 import argparse
 import json

@@ -44,11 +44,9 @@ first error. Tier 3 is skipped when it has no key (`CV_TIER3_API_KEY`), when the
 
 ## Decisions to confirm
 
-1. **Branch E needs a final fit.** The owner decided on 2026-12-24 that Branch E stays in the served system. The service
-   can run it, but the Phase 7 runs did not save the weights, so they have to be fitted once more on the RTX PC and
-   packaged as `cv-bundle-v1.2`; see [Branch E models](#branch-e-models). Until then evidence comes from Tier 3 quotes
-   and Tier 0 rule sentences.
-2. **`cv-bundle-v1.1` replaces `cv-bundle-v1`.** v1 has one abstention threshold (0.75, tuned for Tier 3). v1.1 adds each
+1. **`cv-bundle-v1.2` is the bundle to activate.** It is v1.1 plus the Branch E models, which the owner decided on
+   2026-12-24 to keep in the served system; see [Branch E models](#branch-e-models).
+2. **Thresholds per tier, since `cv-bundle-v1.1`.** v1 has one abstention threshold (0.75, tuned for Tier 3). v1.1 adds each
    tier's own frozen threshold from run `20261223T013049Z-ab4c03c4`, as used for Table 3.8: Tier 3 0.75, Tier 1 0.50,
    Tier 0 0.60. The models are the same.
 3. **Fallback tiers also need an evidence sentence** for a level of 1–3. This is stricter than in Table 3.8.
@@ -90,17 +88,22 @@ Then on the Mac:
 ```bash
 rsync -av <user>@100.122.134.62:~/ai-competency-assessment/data/cv-private/branch-e/v1 data/cv-private/branch-e/
 PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.package_bundle --version cv-bundle-v1.2 \
-  --ensemble-run data/cv-private/runs/20261223T013049Z-ab4c03c4 \
+  --base-bundle data/cv-private/bundles/cv-bundle-v1.1 \
   --branch-e-export data/cv-private/branch-e/v1 --out data/cv-private/bundles/cv-bundle-v1.2
 ```
 
-The log shows whether the saved models give the same spans as the fitted ones (`Reload check`). The service image pins
+`--base-bundle` fits nothing: Tier 1 and all thresholds are copied from v1.1. The log shows whether the saved models give the same spans as the fitted ones (`Reload check`). The service image pins
 the PyTorch and Transformers versions of the PC in `src/cv_analyzer/requirements-models.txt`; `branch-e.json` records
 those of the export.
 
-On the CPU of the development machine, models of this size with random weights took 1.8 s for 3 windows and 15 spans, 3.4 s
-for 40 spans and 6.9 s for 7 windows and 80 spans, with a peak of 3.9 GB of memory. The service therefore keeps one bundle
-in memory. The image grows from 0.7 GB to 1.6 GB.
+**Result (2026-12-24).** The export stopped at the same epoch as the Phase 7 model (2 of 6) with nearly the same level
+thresholds (0.153 / 0.357 / 0.561, was 0.152 / 0.357 / 0.562), and its indicator embeddings equal those of Phase 7. On 100
+random development CVs, `cv-bundle-v1.2` with Tier 1 gives the same levels and confidences as v1.1, 43 scored groups instead
+of 39, and 451 of 455 evidence spans linked to an indicator. These CVs were used in the fit, so this is a check of the
+software; the quality figures are those of Table 3.7.
+
+The models take 1.6 GB on disk and the service up to 4.8 GB of memory, so it keeps one bundle in memory. The image grows
+from 0.7 GB to 1.6 GB.
 
 ## Checks
 
@@ -115,8 +118,8 @@ with evidence in the right places, with Tier 3 off and Tier 1 answering. No iden
 tables or logs. `verify-schema.sh` passed, including the upgrade from Phase 4.
 
 **Automated tests.** Backend: 100 passed, including a run against real PostgreSQL and RabbitMQ containers that covers
-retries, lost messages, an abandoned job, abstention, audit, rollback and deletion. Frontend: 26 passed. Python: 206
-passed, 2 skipped because the local Tesseract has no Vietnamese data. With that data, all 176 cv-analyzer tests pass.
+retries, lost messages, an abandoned job, abstention, audit, rollback and deletion. Frontend: 26 passed. Python: 212
+passed, 2 skipped because the local Tesseract has no Vietnamese data. With that data, all 182 cv-analyzer tests pass.
 
 **Processing time**
 
@@ -124,9 +127,11 @@ passed, 2 skipped because the local Tesseract has no Vietnamese data. With that 
 |---|---|---|---|---|
 | Tier 1 fallback, analysis only | 50 | 5 ms | 7 ms | compose stack, `cv-bundle-v1.1`, synthetic CVs one at a time |
 | Tier 1 fallback, request to stored result | 50 | 15 ms | 23 ms | same run, including the queue |
+| Tier 1 with Branch E, analysis only | 20 | 1.6 s | 2.0 s | compose stack, `cv-bundle-v1.2`, synthetic CVs one at a time |
+| Tier 1 with Branch E, request to stored result | 20 | 1.6 s | 2.0 s | same run, including the queue |
 | Tier 3, LLM call | 338 CVs | 13.6 s | 41.5 s | Phase 6 research run on OpenRouter, not this service |
 
-The first request after a start also downloads and loads the bundle (0.3 s here). On these 50 synthetic CVs every profile
+The first request after a start also downloads and loads the bundle (0.3 s for v1.1, 19 s for v1.2). On these 50 synthetic CVs every profile
 had at least one group in `NEEDS_REVIEW` with Tier 1, so without Tier 3 participants see many groups without a level.
 
 **Not verified:** a live Tier 3 call through the service, because `CV_TIER3_API_KEY` is not set. The p50/p95 of the

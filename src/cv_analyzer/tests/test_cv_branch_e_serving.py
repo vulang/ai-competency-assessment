@@ -10,12 +10,12 @@ transformers = pytest.importorskip("transformers")
 
 from tokenizers import Tokenizer, models, pre_tokenizers  # noqa: E402
 
-from cv_analyzer.bundle import sha256_file  # noqa: E402
+from cv_analyzer.bundle import sha256_file, verify_bundle  # noqa: E402
 from cv_analyzer.preprocessing import PREPROCESSING_VERSION  # noqa: E402
 from cv_analyzer.research import export_branch_e, indicators, tier2  # noqa: E402
 from cv_analyzer.research.dataset import GROUPS  # noqa: E402
 from cv_analyzer.research.eval.data import DevSet  # noqa: E402
-from cv_analyzer.research.package_bundle import package_bundle  # noqa: E402
+from cv_analyzer.research.package_bundle import add_branch_e, package_bundle  # noqa: E402
 from cv_analyzer.serving import analyse, bundles  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
@@ -70,12 +70,16 @@ def export_dir(dev, tmp_path_factory):
 @pytest.fixture(scope="module")
 def loaded(dev, export_dir, tmp_path_factory):
     scores = {"final_temperature": 1.0, "before": {"ece": 0.1}, "after": {"ece": 0.1}}
-    root = package_bundle(
-        bundle_version="cv-bundle-e", dev=dev, out_dir=tmp_path_factory.mktemp("bundle") / "cv-bundle-e",
+    folder = tmp_path_factory.mktemp("bundle")
+    base = package_bundle(
+        bundle_version="cv-bundle-base", dev=dev, out_dir=folder / "cv-bundle-base",
         lexicon_path=REPO / "data/dictionary/cv-lexicon-v1.yaml", framework_path=REPO / "data/frameworks/cv-v1.yaml",
         tier1_params={"min_df": 1, "max_df": 1.0, "C": 10.0, "min_support": 2},
-        ensemble_result={"calibration": {"logreg-cumulative": scores}, "abstention": {"logreg-cumulative": {"final_tau": 0.5}}},
-        branch_e_export=export_dir)
+        ensemble_result={"calibration": {"logreg-cumulative": scores}, "abstention": {"logreg-cumulative": {"final_tau": 0.5}}})
+    root = add_branch_e(base, export_dir, "cv-bundle-e", folder / "cv-bundle-e")
+    before, after = verify_bundle(base).manifest, verify_bundle(root).manifest
+    assert after["base_bundle"] == "cv-bundle-base" and before["artifacts"].items() <= after["artifacts"].items()
+    assert (after["abstention"], after["calibration"]) == (before["abstention"], before["calibration"])
     return bundles._load(root, "cv-bundle-e", sha256_file(root / "bundle.json"))
 
 
