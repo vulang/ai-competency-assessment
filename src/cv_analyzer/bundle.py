@@ -87,6 +87,10 @@ class ModelBundle:
     def abstention_tau(self) -> float:
         return float(self.manifest["abstention"]["tau"])
 
+    def tau_for(self, tier: str) -> float:
+        """The tier's own abstention threshold; the primary model's when the bundle has none for the tier."""
+        return float((self.manifest["abstention"].get("tau_by_tier") or {}).get(tier, self.abstention_tau))
+
     @property
     def require_valid_span(self) -> bool:
         return bool(self.manifest["abstention"].get("require_valid_span", True))
@@ -134,7 +138,8 @@ def verify_bundle(bundle_dir: Path | str) -> ModelBundle:
             raise BundleError(f"Artifact {key!r} hash mismatch: expected {expected[:12]}, got {actual[:12]}")
 
     tau = float(manifest["abstention"]["tau"])
-    if not (0.0 <= tau <= 1.0):
-        raise BundleError(f"Abstention tau must be in [0, 1], got {tau}")
+    taus = [tau, *(manifest["abstention"].get("tau_by_tier") or {}).values()]
+    if not all(0.0 <= float(t) <= 1.0 for t in taus):
+        raise BundleError(f"Abstention tau must be in [0, 1], got {taus}")
 
     return ModelBundle(root=root, manifest=manifest)

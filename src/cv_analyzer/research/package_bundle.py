@@ -134,6 +134,10 @@ def package_bundle(
         {"final_tau": 0.70, "require_span": True, "oof_selective": {}},
     )
 
+    abstention = ensemble_result.get("abstention") or {}
+    tau_by_tier = {tier: float(abstention[name]["final_tau"]) for tier, name in
+                   [("tier3", primary_model), ("tier1", "logreg-cumulative"), ("tier0", "tier0")] if name in abstention}
+
     # Sanitize Tier 3 runtime settings (strip any api_key_env or credentials if present).
     tier3_safe = None
     if tier3_config:
@@ -168,6 +172,7 @@ def package_bundle(
         "calibration": cal_map,
         "abstention": {
             "tau": float(ab_entry["final_tau"]),
+            "tau_by_tier": tau_by_tier,
             "require_valid_span": bool(ab_entry.get("require_span", True)),
             "abstain_action": "NEEDS_REVIEW",
             "oof_selective": ab_entry.get("oof_selective"),

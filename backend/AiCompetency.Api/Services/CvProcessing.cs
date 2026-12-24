@@ -33,7 +33,8 @@ public sealed class CvProcessingSignal : CvWorkSignal;
 /// survives restarts; a document stuck in Processing is retried after a timeout.
 /// </summary>
 public sealed class CvProcessor(ApplicationDbContext app, VaultDbContext vault, ICvFileStore files,
-    CvAnalyzerClient analyzer, CvDataService data, IOptions<CvOptions> options, ILogger<CvProcessor> logger)
+    CvAnalyzerClient analyzer, CvDataService data, CvPredictionService predictions, IOptions<CvOptions> options,
+    ILogger<CvProcessor> logger)
 {
     private CvOptions Options => options.Value;
 
@@ -129,7 +130,12 @@ public sealed class CvProcessor(ApplicationDbContext app, VaultDbContext vault, 
         document.ErrorCode = null;
         document.Status = status;
         document.ProcessedAt = DateTimeOffset.UtcNow;
+        // Only participants' uploads are analysed automatically; staff request it for imported CVs.
+        var (prediction, _) = document.Source == "A"
+            ? await predictions.CreateAsync(document, CvPredictionTrigger.Upload, token)
+            : (null, null);
         await app.SaveChangesAsync(token);
+        if (prediction != null) await predictions.PublishAsync(prediction, token);
     }
 
     /// <summary>
@@ -142,8 +148,7 @@ public sealed class CvProcessor(ApplicationDbContext app, VaultDbContext vault, 
         if (string.IsNullOrEmpty(result.Document.PreprocessingVersion)) return "invalid_analyzer_output";
         foreach (var entity in result.Vault.Entities)
         {
-            if (!VaultDbContext.EntityTypes.Contains(entity.Type) || entity.Start < 0 || entity.End > text.Length ||
-                entity.End <= entity.Start || text[entity.Start..entity.End] != entity.Token)
+            if (!VaultDbContext.EntityTypes.Contains(entity.Type) || CvOffsets.Slice(text, entity.Start, entity.End) != entity.Token)
                 return "invalid_analyzer_output";
             // Place names in an address legitimately recur (a city in a school's name); identifiers must not.
             var value = entity.Value.Trim();

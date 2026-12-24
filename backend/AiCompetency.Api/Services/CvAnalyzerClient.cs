@@ -16,6 +16,15 @@ public sealed record CvAnalyzerAnnotation(string Annotator, string Model, string
     string? EndpointHost, string GuidelineVersion, string FrameworkVersion, List<CvGroupLabel> Labels, int Attempts,
     JsonElement Usage, string? ReplySha256);
 
+public sealed record CvAnalyzerEvidence(int Start, int End, string Section, string? Indicator, string Source);
+public sealed record CvAnalyzerGroup(string Group, int Level, string Status, List<string> AbstainReasons, double Confidence,
+    List<double>? ThresholdProbabilities, List<CvAnalyzerEvidence> Evidence, List<string> MissingIndicators);
+public sealed record CvAnalyzerTierAttempt(string Tier, string? Error, int LatencyMs);
+public sealed record CvAnalyzerLlm(bool Sent, string? Model, string? EndpointHost, decimal? CostUsd);
+public sealed record CvAnalyzerProfile(string BundleVersion, string BundleSha256, string FrameworkVersion, string PreprocessingVersion,
+    string DictionaryVersion, string TierUsed, bool Fallback, List<CvAnalyzerTierAttempt> Attempts, CvAnalyzerLlm Llm,
+    List<CvAnalyzerGroup> Groups, int LatencyMs);
+
 /// <summary>The analyzer refused the file (unsupported, unreadable or too large); retrying will not help.</summary>
 public sealed class CvAnalyzerRejectedException(string code) : Exception(code)
 {
@@ -69,6 +78,22 @@ public class CvAnalyzerClient(HttpClient http)
         var code = await ErrorCodeAsync(response, token);
         if (response.StatusCode is HttpStatusCode.UnprocessableEntity or HttpStatusCode.ServiceUnavailable && code != null)
             throw new CvAnalyzerRejectedException(code);
+        throw new HttpRequestException(code ?? "analyzer_error", null, response.StatusCode);
+    }
+
+    /// <summary>
+    /// Infers the seven-group profile of de-identified text. A refusal for this CV throws
+    /// <see cref="CvAnalyzerRejectedException"/>; outages, such as a bundle that cannot be loaded, throw
+    /// <see cref="HttpRequestException"/> carrying the analyzer's error code.
+    /// </summary>
+    public virtual async Task<CvAnalyzerProfile> AnalyzeAsync(object request, CancellationToken token)
+    {
+        using var response = await http.PostAsJsonAsync("analyze", request, Json, token);
+        if (response.IsSuccessStatusCode)
+            return await response.Content.ReadFromJsonAsync<CvAnalyzerProfile>(Json, token)
+                ?? throw new InvalidOperationException("The analyzer returned an empty response.");
+        var code = await ErrorCodeAsync(response, token);
+        if (response.StatusCode == HttpStatusCode.UnprocessableEntity) throw new CvAnalyzerRejectedException(code ?? "rejected");
         throw new HttpRequestException(code ?? "analyzer_error", null, response.StatusCode);
     }
 

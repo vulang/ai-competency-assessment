@@ -266,7 +266,7 @@ public sealed class CvAnnotator(ApplicationDbContext app, VaultDbContext vault, 
             await app.SaveChangesAsync(token);
             return;
         }
-        var problem = Validate(result, framework, document.Text?.Length ?? 0);
+        var problem = Validate(result, framework, CvOffsets.Length(document.Text ?? ""));
         if (problem != null)
         {
             await FinishAsync(task, problem, token);

@@ -37,6 +37,9 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<CvAdjudication> CvAdjudications { get; set; }
     public DbSet<CvReviewRequest> CvReviewRequests { get; set; }
     public DbSet<CvPiiVerification> CvPiiVerifications { get; set; }
+    public DbSet<CvModelBundle> CvModelBundles { get; set; }
+    public DbSet<CvPrediction> CvPredictions { get; set; }
+    public DbSet<CvPredictionFeedback> CvPredictionFeedback { get; set; }
     public DbSet<AdaptiveTestSession> AdaptiveTestSessions { get; set; }
     public DbSet<AdaptiveResponse> AdaptiveResponses { get; set; }
 
@@ -168,6 +171,33 @@ public class ApplicationDbContext : IdentityDbContext
         builder.Entity<CvPiiVerification>().HasIndex(v => v.PreprocessingVersion);
         builder.Entity<CvPiiVerification>().ToTable("cv_pii_verifications", t =>
             t.HasCheckConstraint("ck_cv_pii_verifications_documents", "documents > 0"));
+
+        builder.Entity<CvModelBundle>().HasIndex(b => b.IsActive).IsUnique().HasFilter("is_active = true");
+        builder.Entity<CvModelBundle>().ToTable("cv_model_bundles", t =>
+            t.HasCheckConstraint("ck_cv_model_bundles_active", "NOT is_active OR activated_at IS NOT NULL"));
+        builder.Entity<CvPrediction>().Property(p => p.Status).IsConcurrencyToken();
+        builder.Entity<CvPrediction>().HasIndex(p => new { p.CvId, p.RequestedAt });
+        builder.Entity<CvPrediction>().HasIndex(p => new { p.Status, p.RequestedAt });
+        builder.Entity<CvPrediction>().HasIndex(p => p.CvId).IsUnique().HasDatabaseName("ux_cv_predictions_in_flight")
+            .HasFilter("status IN ('Queued','Processing')");
+        builder.Entity<CvPrediction>().HasOne<CvDocument>().WithMany().HasForeignKey(p => p.CvId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CvPrediction>().HasOne<CvModelBundle>().WithMany().HasForeignKey(p => p.ModelVersion).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CvPrediction>().ToTable("cv_predictions", t =>
+        {
+            t.HasCheckConstraint("ck_cv_predictions_status", "status IN ('Queued','Processing','Done','Failed')");
+            t.HasCheckConstraint("ck_cv_predictions_trigger", "trigger IN ('upload','candidate','admin')");
+            t.HasCheckConstraint("ck_cv_predictions_tier", "tier_used IN ('tier0','tier1','tier3')");
+            t.HasCheckConstraint("ck_cv_predictions_result",
+                "status <> 'Done' OR (tier_used IS NOT NULL AND per_group IS NOT NULL AND latency_ms IS NOT NULL AND completed_at IS NOT NULL AND dictionary_version IS NOT NULL)");
+            t.HasCheckConstraint("ck_cv_predictions_fallback", "fallback = (fallback_reason IS NOT NULL)");
+        });
+        builder.Entity<CvPredictionFeedback>().HasIndex(f => new { f.PredictionId, f.GroupCode }).IsUnique();
+        builder.Entity<CvPredictionFeedback>().HasOne<CvPrediction>().WithMany().HasForeignKey(f => f.PredictionId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CvPredictionFeedback>().ToTable("cv_prediction_feedback", t =>
+        {
+            t.HasCheckConstraint("ck_cv_prediction_feedback_level", "level BETWEEN 0 AND 3");
+            t.HasCheckConstraint("ck_cv_prediction_feedback_group", $"group_code IN ({groupCodes})");
+        });
 
         builder.Entity<ExamQuestion>()
             .HasOne(eq => eq.Exam)

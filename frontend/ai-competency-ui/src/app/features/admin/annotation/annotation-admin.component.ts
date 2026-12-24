@@ -5,6 +5,7 @@ import { AnnotationService } from '../../../core/cv/annotation.service';
 import {
   LEVELS, REASON_TEXT, STATE_TEXT, annotationError, markSegments, parseDocumentIds, parseEvaluationReport, trimRange
 } from '../../../core/cv/annotation-display';
+import { codePointOffset, sliceText } from '../../../core/cv/text-offsets';
 import { STAFF_PURPOSES } from '../../../core/cv/cv-display';
 import { saveBlob } from '../../../shared/download';
 import {
@@ -197,7 +198,7 @@ export class AnnotationAdminComponent {
     const offset = (node: Node | null, within: number) => {
       const element = node?.nodeType === 3 ? node.parentElement : node as HTMLElement | null;
       const start = element?.closest?.('[data-start]')?.getAttribute('data-start');
-      return start == null ? null : Number(start) + (node?.nodeType === 3 ? within : 0);
+      return start == null ? null : Number(start) + (node?.nodeType === 3 ? codePointOffset(node.textContent ?? '', within) : 0);
     };
     const range = selection.getRangeAt(0);
     const start = offset(range.startContainer, range.startOffset);
@@ -248,7 +249,7 @@ export class AnnotationAdminComponent {
   }
 
   quote(span: AnnotationSpan): string {
-    const text = this.detail()?.text.slice(span.start, span.end) ?? '';
+    const text = sliceText(this.detail()?.text ?? '', span.start, span.end);
     return text.length > 140 ? `${text.slice(0, 137)}…` : text;
   }
 

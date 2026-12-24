@@ -1,4 +1,5 @@
 import { CvSection } from '../../models/cv.model';
+import { sliceText } from './text-offsets';
 
 /** Quality flags from preprocessing (thesis §2.5). Blocking flags refuse automatic inference. */
 export const FLAG_TEXT: Record<string, string> = {
@@ -84,7 +85,7 @@ export interface SectionBlock {
 export function sectionBlocks(text: string | null, sections: CvSection[] | null): SectionBlock[] {
   if (!text) return [];
   if (!sections?.length) return [{ label: 'HEADER', heading: '', language: 'und', body: text }];
-  return sections.map(s => ({ label: s.label, heading: s.heading, language: s.language, body: text.slice(s.body_start, s.end).trim() }));
+  return sections.map(s => ({ label: s.label, heading: s.heading, language: s.language, body: sliceText(text, s.body_start, s.end).trim() }));
 }
 
 export function formatBytes(bytes: number): string {

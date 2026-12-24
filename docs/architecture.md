@@ -61,10 +61,21 @@ CV Branch (Phase 3)
 - Pending rows in `cv_documents` are the processing queue; a hosted worker calls cv-analyzer and
   another applies the 24-month retention period. See docs/phase-3-progress.md.
 
+CV Analysis (Phase 8)
+---------------------
+- `POST /analyze` in cv-analyzer runs a versioned model bundle from the MinIO bucket `cv-models`:
+  Tier 3 (LLM) → Tier 1 (logistic regression) → Tier 0 (rules), with abstention per group.
+- The API is the only writer of `cv_predictions`. It publishes prediction IDs, never CV text, to the
+  RabbitMQ queue `cv-analysis`; a hosted worker consumes them and calls cv-analyzer. A sweep republishes
+  rows without a message and retries failures.
+- `cv_model_bundles` is the registry: one active version, and the SHA-256 of each manifest, which
+  cv-analyzer checks before loading. See docs/phase-8-progress.md.
+
 Key Flows
 ---------
 - Candidate starts exam -> session created -> answers stored -> grading job queued.
 - Sandbox questions run in containers -> logs stored -> grading engine uses logs.
 - Admin manages frameworks, domains, skills, questions, and exam composition.
 - Candidate consents -> uploads a CV -> original stored in the vault bucket -> cv-analyzer
-  de-identifies it -> PII to the vault schema, de-identified text to the analysis schema.
+  de-identifies it -> PII to the vault schema, de-identified text to the analysis schema
+  -> analysis queued -> seven-group profile with evidence and suggestions.

@@ -1,0 +1,71 @@
+<div class="profile-page">
+    <a routerLink="/candidate/cv" class="back-link">← My CV</a>
+    <div class="header">
+        <h1>{{ t().title }}</h1>
+        <div class="language-toggle" role="group" aria-label="Language">
+            <button type="button" [class.active]="language() === 'vi'" (click)="language.set('vi')">Tiếng Việt</button>
+            <button type="button" [class.active]="language() === 'en'" (click)="language.set('en')">English</button>
+        </div>
+    </div>
+    <p class="lead">{{ t().lead }}</p>
+
+    <div class="notice error" *ngIf="error()" role="alert">{{ error() }}</div>
+
+    <ng-container *ngIf="profile() as p">
+        <div class="notice info" *ngIf="pending()" role="status">{{ t().pending }}</div>
+        <div class="notice error" *ngIf="p.status === 'Failed'">
+            {{ t().failed }} <button type="button" class="link" (click)="retry()">{{ t().retry }}</button>
+        </div>
+
+        <ng-container *ngIf="p.status === 'Done'">
+            <div class="notice info" *ngIf="p.fallback">{{ t().fallback }}</div>
+
+            <section class="panel groups">
+                <button type="button" class="group" *ngFor="let g of p.groups" [class.active]="g.code === selectedCode()"
+                    [attr.aria-pressed]="g.code === selectedCode()" (click)="selectedCode.set(g.code)">
+                    <span class="group-name">{{ name(g) }}</span>
+                    <span class="segments" [attr.data-status]="g.status" aria-hidden="true">
+                        <i *ngFor="let step of [1, 2, 3]" [class.on]="g.status === 'SCORED' && step <= g.level!"></i>
+                    </span>
+                    <span class="outcome" [attr.data-status]="g.status">{{ outcome(g) }}</span>
+                    <span class="muted count">{{ g.evidence.length }} {{ t().evidenceCount }}</span>
+                </button>
+            </section>
+
+            <section class="panel evidence">
+                <h2>{{ t().evidence }}</h2>
+                <p class="muted" *ngIf="!selected()">{{ t().chooseGroup }}</p>
+                <div class="columns">
+                    <div *ngIf="selected() as g">
+                        <h3>{{ name(g) }} · {{ outcome(g) }}</h3>
+                        <p class="muted" *ngIf="g.status === 'NO_EVIDENCE'">{{ t().noEvidenceHelp }}</p>
+                        <p class="muted" *ngIf="g.status === 'NEEDS_REVIEW'">{{ t().needsReviewHelp }}</p>
+                        <p class="muted" *ngIf="!g.evidence.length && g.status !== 'NO_EVIDENCE'">{{ t().noSpans }}</p>
+                        <blockquote *ngFor="let e of g.evidence">
+                            “{{ quote(e) }}”
+                            <footer>
+                                <span *ngIf="e.section">{{ e.section }}</span>
+                                <span *ngIf="e.indicator as i"> · {{ i.code }}: {{ indicatorText(i) }}</span>
+                            </footer>
+                        </blockquote>
+                    </div>
+                    <div *ngIf="text() as content">
+                        <h3>{{ t().text }}</h3>
+                        <app-evidence-viewer [text]="content" [evidence]="selected()?.evidence ?? []" [language]="language()" />
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel" *ngIf="suggestions().length">
+                <h2>{{ t().recommendations }}</h2>
+                <p class="muted">{{ t().recommendationHelp }}</p>
+                <div class="suggestion" *ngFor="let g of suggestions()">
+                    <h3>{{ name(g) }}</h3>
+                    <ul><li *ngFor="let i of g.missingIndicators">{{ indicatorText(i) }}</li></ul>
+                </div>
+            </section>
+
+            <p class="muted">{{ p.modelVersion }} · {{ p.frameworkVersion }} · {{ p.completedAt | date:'medium' }}</p>
+        </ng-container>
+    </ng-container>
+</div>

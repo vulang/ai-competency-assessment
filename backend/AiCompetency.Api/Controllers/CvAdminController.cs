@@ -156,6 +156,7 @@ public sealed class CvAdminController(ApplicationDbContext app, VaultDbContext v
         if (document.Status is CvStatus.Pending or CvStatus.Processing) return Conflict(new { error = "already_queued" });
         if (!await vault.CvFiles.AnyAsync(f => f.DocumentId == id)) return Conflict(new { error = "original_deleted" });
         document.Status = CvStatus.Pending;
+        document.AutoInferenceAllowed = false;
         document.Attempts = 0;
         document.ProcessingStartedAt = null;
         document.ErrorCode = null;

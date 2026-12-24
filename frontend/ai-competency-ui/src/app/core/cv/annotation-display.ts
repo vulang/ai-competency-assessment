@@ -53,17 +53,18 @@ export interface MarkedSegment {
  * its offset, so a text selection inside it maps back to offsets in the stored text.
  */
 export function markSegments(text: string, a: AnnotationSpan[], b: AnnotationSpan[], draft: AnnotationSpan[]): MarkedSegment[] {
-  const cuts = new Set([0, text.length]);
+  const characters = Array.from(text);
+  const cuts = new Set([0, characters.length]);
   for (const s of [...a, ...b, ...draft]) {
-    cuts.add(Math.max(0, Math.min(text.length, s.start)));
-    cuts.add(Math.max(0, Math.min(text.length, s.end)));
+    cuts.add(Math.max(0, Math.min(characters.length, s.start)));
+    cuts.add(Math.max(0, Math.min(characters.length, s.end)));
   }
   const points = [...cuts].sort((x, y) => x - y);
   const covers = (spans: AnnotationSpan[], start: number, end: number) => spans.some(s => s.start <= start && s.end >= end);
   const segments: MarkedSegment[] = [];
   for (let i = 0; i < points.length - 1; i++) {
     const [start, end] = [points[i], points[i + 1]];
-    if (end > start) segments.push({ start, end, text: text.slice(start, end), a: covers(a, start, end),
+    if (end > start) segments.push({ start, end, text: characters.slice(start, end).join(''), a: covers(a, start, end),
       b: covers(b, start, end), draft: covers(draft, start, end) });
   }
   return segments;
@@ -71,9 +72,10 @@ export function markSegments(text: string, a: AnnotationSpan[], b: AnnotationSpa
 
 /** Trims whitespace from a selected range; null when nothing but whitespace was selected. */
 export function trimRange(text: string, start: number, end: number): { start: number; end: number } | null {
+  const characters = Array.from(text);
   let [s, e] = [Math.min(start, end), Math.max(start, end)];
-  while (s < e && /\s/.test(text[s])) s++;
-  while (e > s && /\s/.test(text[e - 1])) e--;
+  while (s < e && /\s/.test(characters[s])) s++;
+  while (e > s && /\s/.test(characters[e - 1])) e--;
   return e > s ? { start: s, end: e } : null;
 }
 

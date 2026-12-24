@@ -22,6 +22,7 @@ dotnet ef migrations script --context ApplicationDbContext RecordExpertReviewOfC
 dotnet ef migrations script --context ApplicationDbContext AddParallelTestBranch PublishTestLevelMappingV1 --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/levels.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 dotnet ef migrations script --context ApplicationDbContext PublishTestLevelMappingV1 AddCvIntake --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/cvintake.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 dotnet ef migrations script --context ApplicationDbContext AddCvIntake AddCvAnnotation --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/annotation.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
+dotnet ef migrations script --context ApplicationDbContext AddCvAnnotation AddCvPredictions --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/predictions.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 dotnet ef migrations script --context VaultDbContext --idempotent --project backend/AiCompetency.Api --configuration Release --no-build --output "$validation_dir/vault.sql" > "$validation_dir/ef.log" 2>&1 || { cat "$validation_dir/ef.log"; exit 1; }
 
 docker run --rm --detach --network none --tmpfs /var/lib/postgresql/data:rw,size=512m --name "$container_name" -e POSTGRES_PASSWORD=schema-validation postgres:16 > /dev/null
@@ -341,6 +342,51 @@ BEGIN
   END IF;
 END $$;
 SQL
+run_sql legacy <<'SQL'
+INSERT INTO cv_documents (id, pseudo_id, source, is_synthetic, status, format, quality_flags, auto_inference_allowed, attempts, created_at)
+VALUES ('00000000-0000-0000-0000-0000000000a2', gen_random_uuid(), 'A', false, 'Pending', 'pdf', '[]', false, 0, now());
+SQL
+run_sql legacy < "$validation_dir/predictions.sql"
+run_sql legacy <<'SQL'
+DO $$
+DECLARE doc uuid := '00000000-0000-0000-0000-0000000000a2'; prediction uuid := gen_random_uuid();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM cv_documents WHERE id = doc) THEN
+    RAISE EXCEPTION 'Phase 8 migration did not keep an existing CV row';
+  END IF;
+  INSERT INTO cv_model_bundles (version, manifest_sha256, manifest, framework_version, preprocessing_version, dictionary_version, is_active, registered_at, activated_at)
+  VALUES ('b1', 'h', '{}', 'cv-v1', 'pp', 'lex', true, now(), now());
+  BEGIN
+    INSERT INTO cv_model_bundles (version, manifest_sha256, manifest, framework_version, preprocessing_version, dictionary_version, is_active, registered_at, activated_at)
+    VALUES ('b2', 'h', '{}', 'cv-v1', 'pp', 'lex', true, now(), now());
+    RAISE EXCEPTION 'Two active model bundles were accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  INSERT INTO cv_predictions (id, cv_id, status, trigger, text_sha256, model_version, preprocessing_version, framework_version, fallback, needs_review, attempts, requested_at)
+  VALUES (prediction, doc, 'Queued', 'upload', 'h', 'b1', 'pp', 'cv-v1', false, false, 0, now());
+  BEGIN
+    INSERT INTO cv_predictions (id, cv_id, status, trigger, text_sha256, model_version, preprocessing_version, framework_version, fallback, needs_review, attempts, requested_at)
+    VALUES (gen_random_uuid(), doc, 'Processing', 'admin', 'h', 'b1', 'pp', 'cv-v1', false, false, 0, now());
+    RAISE EXCEPTION 'Two unfinished predictions for one CV were accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    UPDATE cv_predictions SET status = 'Done' WHERE id = prediction;
+    RAISE EXCEPTION 'A finished prediction without a result was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE cv_predictions SET fallback = true WHERE id = prediction;
+    RAISE EXCEPTION 'A fallback without its reason was accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    DELETE FROM cv_model_bundles WHERE version = 'b1';
+    RAISE EXCEPTION 'A model bundle with predictions was deleted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  INSERT INTO cv_prediction_feedback (prediction_id, group_code, level, reviewer_id, updated_at) VALUES (prediction, 'DATA', 2, 'u', now());
+  DELETE FROM cv_documents WHERE id = doc;
+  IF (SELECT count(*) FROM cv_predictions) + (SELECT count(*) FROM cv_prediction_feedback) <> 0 THEN
+    RAISE EXCEPTION 'Deleting a CV left predictions behind';
+  END IF;
+END $$;
+SQL
 for script in baseline catalog taxonomy rubric release review; do
   run_sql duplicate_exam_questions < "$validation_dir/$script.sql"
 done
@@ -439,4 +485,4 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-echo 'PostgreSQL schema checks passed: fresh install, repeat apply, constraints, legacy backfill, test-branch migration, level rule release and backfill, CV intake and PII vault (constraints, append-only audit, upgrade from Phase 2), CV annotation (constraints, cascade deletion, upgrade from Phase 3), existing release and reconciliation guards.'
+echo 'PostgreSQL schema checks passed: fresh install, repeat apply, constraints, legacy backfill, test-branch migration, level rule release and backfill, CV intake and PII vault (constraints, append-only audit, upgrade from Phase 2), CV annotation (constraints, cascade deletion, upgrade from Phase 3), CV predictions (constraints, cascade deletion, upgrade from Phase 4), existing release and reconciliation guards.'
