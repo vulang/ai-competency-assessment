@@ -1,7 +1,8 @@
 # Phase 9 — Comparing CV and test profiles
 
-Status: **implemented and accepted by the project owner on 2026-12-24; waiting for a CI run.** Table 3.9 has no data yet;
-see [Open points](#open-points). Thesis §1.3.3, §2.12, §2.15, §3.9.
+Status: **complete on 2026-12-24.** The project owner accepted the phase and the decisions below. All four
+[CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/51598211467) passed for commit
+`1ac6357` of PR #13. Table 3.9 has no data yet; see [Open points](#open-points). Thesis §1.3.3, §2.12, §2.15, §3.9.
 
 ## What was built
 

@@ -465,7 +465,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 9 — Tầng tích hợp CV × trắc nghiệm và khuyến nghị
 
-**Trạng thái: Đã triển khai và được chủ dự án chấp nhận ngày 2026-12-24, chờ chạy CI.** Kiểm thử tự động và nghiệm thu Compose cục bộ đều đạt. Bảng 3.9 chưa có số liệu vì chưa có người tham gia nào có cả CV và bài trắc nghiệm. Chi tiết và các quyết định: [phase-9-progress.md](phase-9-progress.md).
+**Trạng thái: Hoàn thành ngày 2026-12-24.** Chủ dự án đã chấp nhận phase và các quyết định kèm theo; cả bốn job [CI](https://github.com/vulang/ai-competency-assessment/actions/runs/51598211467) đều đạt cho commit `1ac6357` của PR #13. Bảng 3.9 chưa có số liệu vì chưa có người tham gia nào có cả CV và bài trắc nghiệm. Chi tiết và các quyết định: [phase-9-progress.md](phase-9-progress.md).
 
 **Liên hệ luận văn:** §1.3.3, §2.12 (đoạn cuối), §2.15, §3.9.
 
@@ -482,7 +482,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 - [x] **UI hiển thị song song:** hai radar chồng lên nhau hoặc hai cột, kèm badge trạng thái theo nhóm; **không có điểm tổng gộp** (§1.3.3, §3.9).
 - [x] **Analytics cấp cohort cho admin:** Spearman/Pearson theo nhóm, % đồng thuận mức, ma trận nhầm lẫn CV × trắc nghiệm, tỷ lệ 4 trạng thái, danh sách ca điển hình để phân tích định tính. Xuất **Bảng 3.9**.
 
-**Tiêu chí hoàn thành:** một ứng viên có cả CV và bài test nhận được báo cáo tích hợp; admin xuất được bảng tương quan và đồng thuận theo nhóm.
+**Tiêu chí hoàn thành — đã đạt:** một ứng viên có cả CV và bài test nhận được báo cáo tích hợp; admin xuất được bảng tương quan và đồng thuận theo nhóm.
 
 ---
 
