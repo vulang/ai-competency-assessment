@@ -440,7 +440,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 8 — CV Analyzer trong hệ thống (serving và UI)
 
-**Trạng thái:** Đã triển khai ngày 2026-12-24, chờ chủ dự án chấp nhận và chạy CI. Kiểm chứng Compose cục bộ đạt: CV đi từ upload qua hàng đợi đến hồ sơ 7 nhóm có span khi Tầng 3 tắt, Tầng 1 trả lời thay. Thời gian phân tích qua Tầng 1: p50 5 ms, p95 7 ms (50 CV tổng hợp); Tầng 3 trong lần chạy nghiên cứu Phase 6: p50 13,6 giây, p95 41,5 giây. Chưa gọi Tầng 3 thật qua dịch vụ vì chưa có `CV_TIER3_API_KEY`. `cv-bundle-v1.2` phục vụ nhánh E: span gắn với chỉ báo cho mọi tầng, thêm khoảng 1,6 giây mỗi CV (p50, 20 CV tổng hợp); câu khớp luật của Tầng 0 thay thế khi nhánh E không có span. Các quyết định cần xác nhận: [phase-8-progress.md](phase-8-progress.md).
+**Trạng thái:** Đã triển khai ngày 2026-12-24, chờ chủ dự án chấp nhận và chạy CI. Kiểm chứng Compose cục bộ đạt: CV đi từ upload qua hàng đợi đến hồ sơ 7 nhóm có span khi Tầng 3 tắt, Tầng 1 trả lời thay. Thời gian phân tích qua Tầng 1: p50 5 ms, p95 7 ms (50 CV tổng hợp); Tầng 3 trong lần chạy nghiên cứu Phase 6: p50 13,6 giây, p95 41,4 giây. Chưa gọi Tầng 3 thật qua dịch vụ vì chưa có `CV_TIER3_API_KEY`. `cv-bundle-v1.2` phục vụ nhánh E: span gắn với chỉ báo cho mọi tầng, thêm khoảng 1,6 giây mỗi CV (p50, 20 CV tổng hợp); câu khớp luật của Tầng 0 thay thế khi nhánh E không có span. Các quyết định cần xác nhận: [phase-8-progress.md](phase-8-progress.md).
 
 **Liên hệ luận văn:** §2.15, §3.11, Phụ lục J.
 

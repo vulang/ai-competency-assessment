@@ -129,7 +129,7 @@ passed, 2 skipped because the local Tesseract has no Vietnamese data. With that 
 | Tier 1 fallback, request to stored result | 50 | 15 ms | 23 ms | same run, including the queue |
 | Tier 1 with Branch E, analysis only | 20 | 1.6 s | 2.0 s | compose stack, `cv-bundle-v1.2`, synthetic CVs one at a time |
 | Tier 1 with Branch E, request to stored result | 20 | 1.6 s | 2.0 s | same run, including the queue |
-| Tier 3, LLM call | 338 CVs | 13.6 s | 41.5 s | Phase 6 research run on OpenRouter, not this service |
+| Tier 3, LLM call | 338 CVs | 13.6 s | 41.4 s | Phase 6 research run on OpenRouter, not this service |
 
 The first request after a start also downloads and loads the bundle (0.3 s for v1.1, 19 s for v1.2). On these 50 synthetic CVs every profile
 had at least one group in `NEEDS_REVIEW` with Tier 1, so without Tier 3 participants see many groups without a level.
@@ -137,8 +137,15 @@ had at least one group in `NEEDS_REVIEW` with Tier 1, so without Tier 3 particip
 **Not verified:** a live Tier 3 call through the service, because `CV_TIER3_API_KEY` is not set. The p50/p95 of the
 running system, including Tier 3, are shown at `/admin/predictions` once it is.
 
+## Thesis
+
+`docs/Luanvan_v8_13_CV_Test_SongSong.docx` is a draft for the owner's review: §2.15 (design), §3.11 (results of the CV path)
+and Appendix J (screens, made from a synthetic CV). In §3.11, the usability study and the comparison with the test profile
+remain `[Cập nhật]`.
+
 ## Fixed on the way
 
+- `/admin/predictions` showed `NaN s` instead of the time of each tier.
 - Reprocessing a `Ready` CV from `/admin/cv` returned a server error, because `auto_inference_allowed` stayed true while
   the status changed to `Pending`, which a check constraint forbids.
 - A CV with an emoji before an identifying detail ended as `Failed` (`invalid_analyzer_output`), and section text and
