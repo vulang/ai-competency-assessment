@@ -1,0 +1,56 @@
+# Phase 7 OOF ensemble, calibration, two-condition abstention, and Table 3.8 on cvds-v2 (338 development CVs).
+# Usage: PYTHONPATH=src python -m cv_analyzer.research.ensemble src/cv_analyzer/research/configs/ensemble-cvds-v2.yaml
+# Set runs.branch_e to the finished PC Branch E run directory before producing final Table 3.8.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+tier0:
+  lexicon: data/dictionary/cv-lexicon-v1.yaml
+runs:
+  tier0-1: data/cv-private/runs/20261213T121810Z-62ba118a
+  tier2: data/cv-private/runs/20261219T033956Z-3b171c94
+  tier3: data/cv-private/runs/20261216T032953Z-89a9accf
+  # Finished PC Branch E run (reused 50 cached BIO folds + OOF supervised BGE-M3 matcher):
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
+base_models:
+  - {name: tier0, run: tier0-1, model: tier0, span_source: tier0, seconds_per_cv: 0.002}
+  - {name: logreg-cumulative, run: tier0-1, model: logreg-cumulative, span_source: none, seconds_per_cv: 0.004}
+  - {name: xlmr-coral, run: tier2, model: xlmr-coral, span_source: none, seconds_per_cv: 0.045}
+  - {name: branch-e, run: branch_e, model: hybrid-xlmr-bge-m3-sup, span_source: predictions, optional: true}
+  - {name: tier3-zero_shot, run: tier3, model: tier3-zero_shot, span_source: tier3, tier3_mode: zero_shot}
+ensembles:
+  C: 0.5
+  min_support: 3
+  class_weight: null
+  definitions:
+    ensemble-offline:
+      members: [tier0, logreg-cumulative, xlmr-coral, branch-e]
+    ensemble-full:
+      members: [tier3-zero_shot, branch-e, tier0, logreg-cumulative, xlmr-coral]
+calibration:
+  bins: 10
+abstention:
+  tau_grid: [0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95]
+  target_accuracy: 0.96
+  min_coverage: 0.70
+table_3_8:
+  - {name: tier0, label: Tầng 0 (Từ điển + luật)}
+  - {name: logreg-cumulative, label: Tầng 1 tốt nhất (TF-IDF + LR tích lũy)}
+  - {name: xlmr-coral, label: Tầng 2 tốt nhất (XLM-R + CORAL)}
+  - {name: branch-e, label: Nhánh E (Hybrid XLM-R BIO + BGE-M3 có giám sát)}
+  - {name: tier3-zero_shot, label: Tầng 3 (DeepSeek V4.1 Flash zero-shot)}
+  - {name: ensemble-offline, label: Ensemble không dùng LLM (Tầng 0+1+2+E)}
+  - {name: ensemble-full, label: Ensemble đầy đủ (OOF stacking)}
+  - {name: tier3-evidence-gated, label: Tầng 3 + Kiểm chứng bằng chứng & Abstention}
+output: data/cv-private/runs
+mlflow:
+  database: data/cv-private/mlflow.db
+  artifacts: data/cv-private/mlruns
+  experiment: ensemble
