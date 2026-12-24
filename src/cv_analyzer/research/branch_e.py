@@ -972,31 +972,38 @@ def build_review_worksheet(
   mark {{ background: #fef08a; padding: 1px 3px; border-radius: 3px; font-weight: 600; }}
   .controls {{ display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 0.92rem; }}
   .note {{ padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; width: 100%; box-sizing: border-box; }}
-  button {{ background: #0f172a; color: #fff; border: none; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; }}
-  #status {{ margin-left: 12px; font-weight: 600; }}
+  button {{ background: #0f172a; color: #fff; border: none; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; margin-right: 8px; }}
+  button.secondary {{ background: #2563eb; }}
+  .bar {{ position: sticky; bottom: 0; background: #ffffff; border-top: 1px solid #cbd5e1; padding: 12px 0; margin-top: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }}
+  #jsonOut {{ width: 100%; height: 220px; margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.82rem; display: none; box-sizing: border-box; }}
+  #status {{ margin-left: 8px; font-weight: 600; color: #0f172a; }}
 </style>
 </head>
 <body>
 <h1>Phiếu đánh giá chuyên gia — Chất lượng bằng chứng Nhánh E ({html.escape(variant_name)})</h1>
 <div class="summary">
-  Mẫu phân tầng gồm <strong>{len(selected)}</strong> bằng chứng (seed={seed}). Chọn một mức đánh giá cho mỗi mục, sau đó nhấn
-  <strong>Xuất kết quả JSON</strong> và chạy lệnh <code>python -m cv_analyzer.research.branch_e score-review RUN_DIR evidence-review.json</code>.
+  Mẫu phân tầng gồm <strong>{len(selected)}</strong> bằng chứng (seed={seed}). Tiến độ được <strong>tự động lưu</strong> trong trình duyệt.
+  Chấm xong bấm <strong>Xuất / Hiện JSON</strong> (vừa tải file vừa hiện khung JSON để copy phòng khi trình duyệt chặn tải).
 </div>
 {"".join(cards)}
-<div style="margin: 24px 0;">
-  <button id="exportBtn">Xuất kết quả JSON</button>
-  <span id="status"></span>
+<div class="bar">
+  <button id="exportBtn">Xuất file JSON</button>
+  <button id="copyBtn" class="secondary">Copy &amp; Hiện JSON</button>
+  <span id="status">Đã chấm 0/{len(selected)} mục.</span>
 </div>
+<textarea id="jsonOut" readonly></textarea>
 <script>
 const ITEMS = {json.dumps(selected, ensure_ascii=False)};
-document.getElementById('exportBtn').addEventListener('click', () => {{
+const STORAGE_KEY = 'cv_branch_e_review_' + {json.dumps(variant_name)} + '_' + {seed};
+
+function collect() {{
   const cards = document.querySelectorAll('.card');
   const ratings = [];
-  let missing = 0;
+  let rated = 0;
   cards.forEach((card, i) => {{
     const checked = card.querySelector('input[type=radio]:checked');
     const note = card.querySelector('.note').value.trim();
-    if (!checked) missing++;
+    if (checked) rated++;
     ratings.push({{
       item_id: card.dataset.id,
       group: ITEMS[i].group,
@@ -1006,12 +1013,70 @@ document.getElementById('exportBtn').addEventListener('click', () => {{
       note
     }});
   }});
-  document.getElementById('status').textContent = missing ? `Còn ${{missing}} mục chưa chọn.` : `Đã xuất ${{ratings.length}} mục.`;
-  const blob = new Blob([JSON.stringify({{variant: {json.dumps(variant_name)}, seed: {seed}, ratings}}, null, 2)], {{type: 'application/json'}});
+  return {{
+    rated,
+    payload: {{variant: {json.dumps(variant_name)}, seed: {seed}, ratings}}
+  }};
+}}
+
+function saveLocal() {{
+  const {{rated, payload}} = collect();
+  try {{ localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.ratings)); }} catch (e) {{}}
+  document.getElementById('status').textContent = `Đã chấm ${{rated}}/${{ITEMS.length}} mục (đã tự lưu).`;
+}}
+
+function restoreLocal() {{
+  try {{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    const byId = Object.fromEntries(saved.map(r => [r.item_id, r]));
+    document.querySelectorAll('.card').forEach(card => {{
+      const entry = byId[card.dataset.id];
+      if (!entry) return;
+      if (entry.verdict) {{
+        const radio = card.querySelector(`input[type=radio][value="${{entry.verdict}}"]`);
+        if (radio) radio.checked = true;
+      }}
+      if (entry.note) card.querySelector('.note').value = entry.note;
+    }});
+  }} catch (e) {{}}
+  saveLocal();
+}}
+
+document.querySelectorAll('.card input').forEach(el => el.addEventListener('change', saveLocal));
+document.querySelectorAll('.card .note').forEach(el => el.addEventListener('input', saveLocal));
+restoreLocal();
+
+function renderJson() {{
+  const {{rated, payload}} = collect();
+  const text = JSON.stringify(payload, null, 2);
+  const box = document.getElementById('jsonOut');
+  box.style.display = 'block';
+  box.value = text;
+  box.scrollIntoView({{behavior: 'smooth'}});
+  document.getElementById('status').textContent =
+    rated < ITEMS.length ? `Còn ${{ITEMS.length - rated}} mục chưa chọn — đã hiện JSON bên dưới.` : `Hoàn tất ${{rated}}/${{ITEMS.length}} mục!`;
+  return text;
+}}
+
+document.getElementById('copyBtn').addEventListener('click', () => {{
+  const text = renderJson();
+  const box = document.getElementById('jsonOut');
+  box.select();
+  try {{ navigator.clipboard.writeText(text); }} catch (e) {{}}
+  try {{ document.execCommand('copy'); }} catch (e) {{}}
+}});
+
+document.getElementById('exportBtn').addEventListener('click', () => {{
+  const text = renderJson();
+  const blob = new Blob([text], {{type: 'application/json'}});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'evidence-review.json';
+  document.body.appendChild(a);
   a.click();
+  a.remove();
 }});
 </script>
 </body>
