@@ -189,3 +189,54 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM vault."__EFMigrationsHistory" WHERE "MigrationId" = '20261224124653_AddIntegrationReports') THEN
+    CREATE TABLE vault.integration_reports (
+        id uuid NOT NULL,
+        pseudo_id uuid NOT NULL,
+        cv_id uuid NOT NULL,
+        cv_prediction_id uuid NOT NULL,
+        test_session_id uuid NOT NULL,
+        rules_version character varying(32) NOT NULL,
+        per_group jsonb NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_integration_reports" PRIMARY KEY (id),
+        CONSTRAINT "FK_integration_reports_cv_subjects_pseudo_id" FOREIGN KEY (pseudo_id) REFERENCES vault.cv_subjects (pseudo_id) ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM vault."__EFMigrationsHistory" WHERE "MigrationId" = '20261224124653_AddIntegrationReports') THEN
+    CREATE INDEX "IX_integration_reports_cv_id" ON vault.integration_reports (cv_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM vault."__EFMigrationsHistory" WHERE "MigrationId" = '20261224124653_AddIntegrationReports') THEN
+    CREATE UNIQUE INDEX "IX_integration_reports_cv_prediction_id_test_session_id_rules_~" ON vault.integration_reports (cv_prediction_id, test_session_id, rules_version);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM vault."__EFMigrationsHistory" WHERE "MigrationId" = '20261224124653_AddIntegrationReports') THEN
+    CREATE INDEX "IX_integration_reports_pseudo_id" ON vault.integration_reports (pseudo_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM vault."__EFMigrationsHistory" WHERE "MigrationId" = '20261224124653_AddIntegrationReports') THEN
+    INSERT INTO vault."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261224124653_AddIntegrationReports', '8.0.21');
+    END IF;
+END $EF$;
+COMMIT;
+

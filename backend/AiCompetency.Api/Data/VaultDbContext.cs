@@ -18,6 +18,7 @@ public class VaultDbContext(DbContextOptions<VaultDbContext> options) : DbContex
     public DbSet<CvFile> CvFiles => Set<CvFile>();
     public DbSet<CvPiiEntity> CvPiiEntities => Set<CvPiiEntity>();
     public DbSet<CvAuditEntry> CvAuditLog => Set<CvAuditEntry>();
+    public DbSet<IntegrationReport> IntegrationReports => Set<IntegrationReport>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", Schema));
@@ -44,6 +45,9 @@ public class VaultDbContext(DbContextOptions<VaultDbContext> options) : DbContex
         builder.Entity<CvAuditEntry>().HasIndex(a => a.OccurredAt);
         builder.Entity<CvAuditEntry>().ToTable("cv_audit_log", t =>
             t.HasCheckConstraint("ck_cv_audit_log_actor", "actor_role IN ('subject','admin','annotator','system')"));
+        builder.Entity<IntegrationReport>().HasIndex(r => new { r.CvPredictionId, r.TestSessionId, r.RulesVersion }).IsUnique();
+        builder.Entity<IntegrationReport>().HasIndex(r => r.CvId);
+        builder.Entity<IntegrationReport>().HasOne<CvSubject>().WithMany().HasForeignKey(r => r.PseudoId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

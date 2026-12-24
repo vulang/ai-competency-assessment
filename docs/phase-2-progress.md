@@ -80,7 +80,7 @@ With five items, these cut points place 0–2 correct at Basic, 3 at Intermediat
 - **Existing rules:** if a deployment already has an active rule or a conflicting `tl-v1` row, the migration stops for reconciliation instead of replacing it.
 - **Changing the rule:** later changes need a new version at `/admin/tests/level-mapping`. Each group score keeps the version that produced its level.
 
-The Δ threshold for the "consistent" state in the CV × test integration layer remains open for Phase 9 (roadmap §8.2 item 5).
+The Δ threshold for the "consistent" state in the CV × test integration layer is set by rule `int-v1`; see [Phase 9](phase-9-progress.md).
 
 ## Acceptance
 

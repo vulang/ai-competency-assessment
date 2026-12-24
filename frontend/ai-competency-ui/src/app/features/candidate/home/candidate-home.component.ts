@@ -25,6 +25,7 @@ import { FeatureService } from '../../../core/features/feature.service';
              <i class="icon-magic"></i> Start Adaptive Test
           </button>
           <button class="btn btn-outline" (click)="openCv()">My CV</button>
+          <button class="btn btn-outline" (click)="openIntegration()">CV and test compared</button>
         </div>
         <p class="start-error" *ngIf="startError">{{ startError }}</p>
       </div>
@@ -344,6 +345,10 @@ export class CandidateHomeComponent implements OnInit {
 
   openCv(): void {
     this.router.navigate(['/candidate/cv']);
+  }
+
+  openIntegration(): void {
+    this.router.navigate(['/candidate/integration']);
   }
 
   startStandardTest() {

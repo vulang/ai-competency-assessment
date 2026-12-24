@@ -1,0 +1,57 @@
+<div class="report-page">
+    <a routerLink="/candidate/home" class="back-link">← Back to assessments</a>
+    <div class="header">
+        <h1>{{ t().title }}</h1>
+        <div class="language-toggle" role="group" aria-label="Language">
+            <button type="button" [class.active]="language() === 'vi'" (click)="language.set('vi')">Tiếng Việt</button>
+            <button type="button" [class.active]="language() === 'en'" (click)="language.set('en')">English</button>
+        </div>
+    </div>
+    <p class="lead">{{ t().lead }}</p>
+
+    <div class="notice error" *ngIf="error()" role="alert">Could not load the report.</div>
+
+    <section class="panel" *ngIf="response() && !response()!.report">
+        <h2>{{ t().incomplete }}</h2>
+        <p *ngIf="!response()!.hasCvProfile">{{ t().needCv }} <a routerLink="/candidate/cv">{{ t().openCv }}</a></p>
+        <p *ngIf="!response()!.hasTestProfile">{{ t().needTest }} <a routerLink="/candidate/home">{{ t().openTest }}</a></p>
+    </section>
+
+    <ng-container *ngIf="response()?.report as r">
+        <section class="panel">
+            <h2>{{ t().chart }}</h2>
+            <div class="chart"><canvas #radar role="img" [attr.aria-label]="t().chart"></canvas></div>
+            <p class="muted">{{ t().chartHelp }}</p>
+        </section>
+
+        <section class="panel table-panel">
+            <table>
+                <thead><tr><th>{{ t().group }}</th><th>{{ t().cv }}</th><th>{{ t().test }}</th><th>{{ t().comparison }}</th></tr></thead>
+                <tbody>
+                    <tr *ngFor="let g of r.groups">
+                        <th scope="row">{{ name(g) }}</th>
+                        <td>{{ cv(g) }}</td>
+                        <td>{{ test(g) }} <span class="muted" *ngIf="g.testPercent !== null">({{ g.testPercent | number:'1.0-0' }}% {{ t().correct }})</span></td>
+                        <td><span class="badge" [attr.data-state]="g.state">{{ state(g) }}</span></td>
+                    </tr>
+                </tbody>
+            </table>
+            <p class="links">
+                <a [routerLink]="['/candidate/cv', r.cvId, 'profile']">{{ t().openProfile }}</a>
+                <a [routerLink]="['/candidate/results', r.testSessionId]">{{ t().openResult }}</a>
+            </p>
+        </section>
+
+        <section class="panel">
+            <h2>{{ t().recommendations }}</h2>
+            <p class="muted" *ngIf="!advised().length">{{ t().noRecommendations }}</p>
+            <div class="advice" *ngFor="let g of advised()">
+                <h3>{{ name(g) }}</h3>
+                <p>{{ t().advice[g.recommendation!] }}</p>
+                <ul *ngIf="g.indicators.length"><li *ngFor="let i of g.indicators">{{ indicatorText(i) }}</li></ul>
+            </div>
+        </section>
+
+        <p class="muted">{{ r.testTitle }} · {{ r.testCompletedAt | date:'medium' }} · {{ r.modelVersion }} · {{ r.cvAnalysedAt | date:'medium' }} · {{ r.rulesVersion }}</p>
+    </ng-container>
+</div>

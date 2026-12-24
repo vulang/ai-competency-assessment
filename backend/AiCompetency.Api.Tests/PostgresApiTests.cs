@@ -126,7 +126,7 @@ public class PostgresApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/tests/{clone.GetProperty("id").GetString()}/assemble", new { seed = 9 })).StatusCode);
     }
 
-    private static async Task CreateReviewedQuestion(HttpClient admin, string group, string level)
+    internal static async Task CreateReviewedQuestion(HttpClient admin, string group, string level)
     {
         var created = await admin.PostAsJsonAsync("/api/questions", new {
             title = $"{group} {level}", prompt = "Choose A", type = "mcq_single", competencyGroupId = group,
@@ -151,7 +151,7 @@ public class PostgresApiTests : IAsyncLifetime
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("access_token").GetString());
     }
-    private static async Task<string> Start(HttpClient client)
+    internal static async Task<string> Start(HttpClient client)
     {
         var response = await client.PostAsJsonAsync("/api/candidate/tests/start-standard", new { });
         response.EnsureSuccessStatusCode();

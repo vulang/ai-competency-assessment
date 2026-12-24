@@ -280,6 +280,56 @@ namespace AiCompetency.Api.Migrations.Vault
                     b.ToTable("cv_subjects", "vault");
                 });
 
+            modelBuilder.Entity("AiCompetency.Api.Models.IntegrationReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CvId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cv_id");
+
+                    b.Property<Guid>("CvPredictionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cv_prediction_id");
+
+                    b.Property<string>("PerGroup")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("per_group");
+
+                    b.Property<Guid>("PseudoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pseudo_id");
+
+                    b.Property<string>("RulesVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("rules_version");
+
+                    b.Property<Guid>("TestSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("test_session_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CvId");
+
+                    b.HasIndex("PseudoId");
+
+                    b.HasIndex("CvPredictionId", "TestSessionId", "RulesVersion")
+                        .IsUnique();
+
+                    b.ToTable("integration_reports", "vault");
+                });
+
             modelBuilder.Entity("AiCompetency.Api.Models.CvFile", b =>
                 {
                     b.HasOne("AiCompetency.Api.Models.CvSubject", null)
@@ -294,6 +344,15 @@ namespace AiCompetency.Api.Migrations.Vault
                     b.HasOne("AiCompetency.Api.Models.CvFile", null)
                         .WithMany()
                         .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.IntegrationReport", b =>
+                {
+                    b.HasOne("AiCompetency.Api.Models.CvSubject", null)
+                        .WithMany()
+                        .HasForeignKey("PseudoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

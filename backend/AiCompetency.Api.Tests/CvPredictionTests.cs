@@ -229,7 +229,7 @@ public class CvPredictionTests(CvPredictionFixture fixture) : IClassFixture<CvPr
     private static Task<HttpResponseMessage> Feedback(HttpClient admin, string id, object request) =>
         admin.PutAsJsonAsync($"/api/admin/cv/predictions/{id}/feedback", request);
 
-    private static async Task<string> WaitForAnalysis(HttpClient client, string id)
+    internal static async Task<string> WaitForAnalysis(HttpClient client, string id)
     {
         for (var attempt = 0; attempt < 120; attempt++)
         {

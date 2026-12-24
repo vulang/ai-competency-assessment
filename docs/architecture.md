@@ -72,6 +72,13 @@ CV Analysis (Phase 8)
 - `cv_model_bundles` is the registry: one active version, and the SHA-256 of each manifest, which
   cv-analyzer checks before loading. See docs/phase-8-progress.md.
 
+CV and Test Comparison (Phase 9)
+--------------------------------
+- The API pairs a participant's current CV profile with their latest standard form and compares the two
+  levels per group under rule `int-v1`: four states and a recommendation, with no overall score.
+- `vault.integration_reports` stores the comparison. It is in the vault because it joins a pseudonym's CV
+  to a test session, which belongs to an account. See docs/phase-9-progress.md.
+
 Key Flows
 ---------
 - Candidate starts exam -> session created -> answers stored -> grading job queued.
@@ -80,3 +87,4 @@ Key Flows
 - Candidate consents -> uploads a CV -> original stored in the vault bucket -> cv-analyzer
   de-identifies it -> PII to the vault schema, de-identified text to the analysis schema
   -> analysis queued -> seven-group profile with evidence and suggestions.
+- Candidate has a CV profile and a completed standard form -> both profiles side by side with advice.

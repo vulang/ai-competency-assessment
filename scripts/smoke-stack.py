@@ -190,6 +190,33 @@ def check_cv_analysis(api, admin, ids):
     print('CV analysis latency (ms):', json.dumps({k: summary[k] for k in ('analysisMs', 'requestToResultMs')}))
 
 
+def check_integration(api, admin):
+    """Phase 9: the participant with analysed CVs takes the standard test and gets both profiles side by side."""
+    token = login(api, 'cv-phase3@example.com')
+    status, body = request(api, '/api/integration/report', token=token)
+    assert status == 200 and body == {'hasCvProfile': True, 'hasTestProfile': False, 'report': None}, body
+    status, started = request(api, '/api/candidate/tests/start-standard', {}, token)
+    assert status == 200
+    path = f"/api/candidate/tests/sessions/{started['sessionId']}"
+    questions = request(api, path, token=token)[1]['questions']
+    answers = [{'questionId': q['id'], 'answer': 'A. Correct'} for q in questions]
+    assert request(api, f'{path}/submit', {'responses': answers}, token)[0] == 200
+    report = request(api, '/api/integration/report', token=token)[1]['report']
+    assert report['rulesVersion'] == 'int-v1' and len(report['groups']) == 7, report
+    for group in report['groups']:
+        cv = group['cvLevel']
+        expected = None if cv is None else 'CV_NO_EVIDENCE' if cv == 0 else 'TEST_HIGHER' if cv == 1 else 'CONSISTENT'
+        assert group['testLevel'] == 3 and group['state'] == expected, group
+    status, summary = request(api, '/api/admin/integration/summary', token=admin)
+    assert status == 200 and summary['participants'] == 1, summary
+    assert summary['total']['compared'] + summary['total']['notCompared'] == 7, summary
+    status, table = request(api, '/api/admin/integration/export', token=admin)
+    assert status == 200 and len(table.strip().splitlines()) == 9, table
+    assert request(api, '/api/admin/integration/cases', token=admin)[0] == 400  # a purpose is required
+    status, cases = request(api, '/api/admin/integration/cases?purpose=research_analysis', token=admin)
+    assert status == 200 and len(cases) == 1 and started['sessionId'] not in json.dumps(cases), cases
+
+
 def login(base, email):
     status, body = request(base, '/connect/token', {
         'grant_type': 'password', 'client_id': 'ai-competency-ui', 'username': email,
@@ -276,13 +303,14 @@ def main():
     ids = check_cv_intake(args.api, admin)
     check_cv_annotation(args.api, admin, ids)
     check_cv_analysis(args.api, admin, ids)
+    check_integration(args.api, admin)
     if args.pii_out:
         with open(args.pii_out, 'w', encoding='utf-8') as handle:
             handle.write('\n'.join(CV_PII) + '\n')
     print('Compose acceptance passed: service health, UI/proxy, real token authorization, reviewed questions, '
           'standard form publication, two isolated candidates, seven-group scores and levels, CTT via the ML service, '
           'reports, consent-gated CV upload de-identified by cv-analyzer, PII-gated annotation runs, dataset export, '
-          'and queued competency profiles from a registered model bundle.')
+          'queued competency profiles from a registered model bundle, and the comparison of CV and test profiles.')
 
 
 if __name__ == '__main__':
