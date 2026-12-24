@@ -6,7 +6,9 @@ samples is complete (`83.3%` strict acceptance, `89.6%` lenient), the versioned 
 `cv-bundle-v1` is packaged and SHA-256 verified, and the locked test set (`test.jsonl`, 56 CVs) was opened
 **once** after owner approval for the final Table 3.8 comparison (reported both on all 56 test CVs and on
 the 53 test CVs excluding the 3 Appendix G.3.3 prompt-example CVs). Thesis §3.7 and §3.8 are updated in
-`docs/Luanvan_v8_12_CV_Test_SongSong.docx`.
+`docs/Luanvan_v8_12_CV_Test_SongSong.docx` and accepted by the project owner on 2026-12-24. All four
+[CI jobs](https://github.com/vulang/ai-competency-assessment/actions/runs/51502543220) passed for commit
+`8c77035` of PR #11.
 
 ## Decisions (confirmed by project owner)
 
