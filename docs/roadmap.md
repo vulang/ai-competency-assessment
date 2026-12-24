@@ -465,20 +465,22 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 9 — Tầng tích hợp CV × trắc nghiệm và khuyến nghị
 
+**Trạng thái: Đã triển khai và được chủ dự án chấp nhận ngày 2026-12-24, chờ chạy CI.** Kiểm thử tự động và nghiệm thu Compose cục bộ đều đạt. Bảng 3.9 chưa có số liệu vì chưa có người tham gia nào có cả CV và bài trắc nghiệm. Chi tiết và các quyết định: [phase-9-progress.md](phase-9-progress.md).
+
 **Liên hệ luận văn:** §1.3.3, §2.12 (đoạn cuối), §2.15, §3.9.
 
 **Công việc**
 
-- [ ] **Chuẩn hóa thang:** đưa hồ sơ trắc nghiệm (P2) và hồ sơ CV (P8) về cùng thang 0–3 theo từng nhóm, dựa trên quy tắc có version.
-- [ ] **Phân loại 4 trạng thái cho mỗi nhóm:**
-  1. `CONSISTENT` — nhất quán (|Δ| ≤ ngưỡng)
+- [x] **Chuẩn hóa thang:** đưa hồ sơ trắc nghiệm (P2) và hồ sơ CV (P8) về cùng thang 0–3 theo từng nhóm, dựa trên quy tắc có version. — *Quy tắc `int-v1`: mức CV 0–3 và mức trắc nghiệm 1–3 theo `tl-v1`.*
+- [x] **Phân loại 4 trạng thái cho mỗi nhóm:**
+  1. `CONSISTENT` — nhất quán (|Δ| ≤ 1, khi CV có mức 1–3)
   2. `CV_HIGHER` — CV thể hiện mạnh hơn trắc nghiệm
   3. `TEST_HIGHER` — trắc nghiệm mạnh hơn CV
   4. `CV_NO_EVIDENCE` — CV mức 0 nhưng trắc nghiệm có kết quả
-- [ ] **Bộ luật khuyến nghị:** `TEST_HIGHER` / `CV_NO_EVIDENCE` → đề nghị cập nhật CV với bằng chứng cụ thể; `CV_HIGHER` → đề nghị đánh giá thực hành bổ sung; cả hai thấp → gợi ý học theo chỉ báo còn thiếu.
-- [ ] Bảng `integration_reports (user_id, cv_prediction_id, test_session_id, per_group jsonb, rules_version, created_at)`.
-- [ ] **UI hiển thị song song:** hai radar chồng lên nhau hoặc hai cột, kèm badge trạng thái theo nhóm; **không có điểm tổng gộp** (§1.3.3, §3.9).
-- [ ] **Analytics cấp cohort cho admin:** Spearman/Pearson theo nhóm, % đồng thuận mức, ma trận nhầm lẫn CV × trắc nghiệm, tỷ lệ 4 trạng thái, danh sách ca điển hình để phân tích định tính. Xuất **Bảng 3.9**.
+- [x] **Bộ luật khuyến nghị:** `TEST_HIGHER` / `CV_NO_EVIDENCE` → đề nghị cập nhật CV với bằng chứng cụ thể; `CV_HIGHER` → đề nghị đánh giá thực hành bổ sung; cả hai thấp → gợi ý học theo chỉ báo còn thiếu.
+- [x] Bảng `integration_reports (user_id, cv_prediction_id, test_session_id, per_group jsonb, rules_version, created_at)`. — *Nằm trong schema `vault` và dùng mã giả danh thay cho `user_id`, để không nối tài khoản với CV ngoài vault (§2.4.3).*
+- [x] **UI hiển thị song song:** hai radar chồng lên nhau hoặc hai cột, kèm badge trạng thái theo nhóm; **không có điểm tổng gộp** (§1.3.3, §3.9).
+- [x] **Analytics cấp cohort cho admin:** Spearman/Pearson theo nhóm, % đồng thuận mức, ma trận nhầm lẫn CV × trắc nghiệm, tỷ lệ 4 trạng thái, danh sách ca điển hình để phân tích định tính. Xuất **Bảng 3.9**.
 
 **Tiêu chí hoàn thành:** một ứng viên có cả CV và bài test nhận được báo cáo tích hợp; admin xuất được bảng tương quan và đồng thuận theo nhóm.
 
@@ -555,6 +557,6 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 2. **Nhà cung cấp LLM cho Tầng 3:** API thương mại (OpenAI…) hay tự host (gpt-oss qua vLLM)? Quyết định này ảnh hưởng chi phí, độ ổn định và rủi ro dữ liệu. — *Đã chốt ngày 2026-12-14: API thương mại của một nhà cung cấp thứ ba, không phải Google, Alibaba (Qwen) hay OpenAI, vì các nhà cung cấp này đã gán nhãn hoặc dịch dữ liệu; mô hình là DeepSeek V4.1 Flash (bản 2026-10-17) qua OpenRouter, cố định một nhà cung cấp (DeepInfra fp8). Tầng 2 huấn luyện trên PC RTX 5070 Ti.*
 3. **Mã IRT/CAT/BKT:** giữ sau feature flag (khuyến nghị) hay gỡ khỏi codebase? — *Phase 2: giữ sau `Features:AdaptiveTesting` (mặc định tắt).*
 4. **Câu hỏi tự luận/tình huống trong đề thực nghiệm:** loại khỏi phân tích CTT hay chấm bằng rubric? Luận văn hiện chỉ mô tả CTT cho câu khách quan. — *Đã chốt: chỉ dùng câu khách quan cho đề thực nghiệm và CTT (chủ dự án xác nhận giảng viên đồng ý ngày 2026-11-04).*
-5. **Quy tắc ánh xạ % đúng → mức B/I/A cho trắc nghiệm** và **ngưỡng Δ cho trạng thái "nhất quán"**: cần chuyên gia xác định trước khi thu dữ liệu. — *Quy tắc trắc nghiệm đã chốt: `tl-v1` (50/80, tối thiểu 5 câu/nhóm). Ngưỡng Δ còn mở, thuộc Phase 9.*
+5. **Quy tắc ánh xạ % đúng → mức B/I/A cho trắc nghiệm** và **ngưỡng Δ cho trạng thái "nhất quán"**: cần chuyên gia xác định trước khi thu dữ liệu. — *Quy tắc trắc nghiệm đã chốt: `tl-v1` (50/80, tối thiểu 5 câu/nhóm). Ngưỡng Δ đã chốt ngày 2026-12-24: chủ dự án duyệt |Δ| ≤ 1 (`int-v1`).*
 6. **Lưu trữ PII:** dùng DB riêng hay schema riêng trong cùng Postgres? Thời hạn lưu tệp CV gốc là bao lâu? — *Đã chốt ngày 2026-11-04: schema `vault` riêng trong cùng Postgres (DbContext và migration riêng); tệp gốc và giá trị PII xóa sau 24 tháng kể từ khi tải lên.*
 7. **Dữ liệu đánh giá khi không có CV thật:** resume công khai (Djinni, MIT), phần lớn dịch sang tiếng Việt, làm tập validation/test thay cho nguồn A (`--eval-sources A,B`)? — *Chủ dự án chọn ngày 2026-12-01; cần giảng viên đồng ý cách trình bày giới hạn ở Chương 3.*

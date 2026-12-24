@@ -114,7 +114,7 @@ public sealed class CvDataService(ApplicationDbContext app, VaultDbContext vault
         }
     }
 
-    /// <summary>Deletes the original file, its replaced values and the analysis record.</summary>
+    /// <summary>Deletes the original file, its replaced values, the analysis record and the comparisons with tests.</summary>
     public async Task DeleteDocumentAsync(Guid documentId, CvActor actor, string purpose, CancellationToken token,
         bool audit = true)
     {
@@ -124,6 +124,7 @@ public sealed class CvDataService(ApplicationDbContext app, VaultDbContext vault
         if (file != null) await files.DeleteAsync(file.ObjectKey, token);
         await vault.CvPiiEntities.Where(e => e.DocumentId == documentId).ExecuteDeleteAsync(token);
         await vault.CvFiles.Where(f => f.DocumentId == documentId).ExecuteDeleteAsync(token);
+        await vault.IntegrationReports.Where(r => r.CvId == documentId).ExecuteDeleteAsync(token);
         await app.CvDocuments.Where(d => d.Id == documentId).ExecuteDeleteAsync(token);
         if (!audit) return;
         Audit(actor, "delete", purpose, pseudoId, documentId);

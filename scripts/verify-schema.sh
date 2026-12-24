@@ -81,6 +81,20 @@ DO $$ BEGIN
     DELETE FROM vault.cv_subjects WHERE user_id = 'u1';
     RAISE EXCEPTION 'A subject with files was deleted';
   EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  INSERT INTO vault.cv_subjects (pseudo_id, user_id, created_at) VALUES ('00000000-0000-0000-0000-000000000002', 'u2', now());
+  INSERT INTO vault.integration_reports (id, pseudo_id, cv_id, cv_prediction_id, test_session_id, rules_version, per_group, created_at)
+  VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000d2',
+          '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000f2', 'int-v1', '[]', now());
+  BEGIN
+    INSERT INTO vault.integration_reports (id, pseudo_id, cv_id, cv_prediction_id, test_session_id, rules_version, per_group, created_at)
+    VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000d2',
+            '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000f2', 'int-v1', '[]', now());
+    RAISE EXCEPTION 'Two integrated reports for one pair and rule were accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  DELETE FROM vault.cv_subjects WHERE user_id = 'u2';
+  IF EXISTS (SELECT 1 FROM vault.integration_reports) THEN
+    RAISE EXCEPTION 'Removing the account link left an integrated report behind';
+  END IF;
   INSERT INTO vault.cv_consents (user_id, form_version, text_sha256, confirmations, retention_months, accepted_at, withdrawn_at)
   VALUES ('u1', 'v', 'h', '[]', 24, now(), now()), ('u1', 'v', 'h', '[]', 24, now(), NULL);
   BEGIN

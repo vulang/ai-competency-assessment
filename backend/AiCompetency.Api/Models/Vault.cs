@@ -148,3 +148,36 @@ public class CvAuditEntry
     [Column("detail"), MaxLength(256)]
     public string? Detail { get; set; }
 }
+
+/// <summary>
+/// The comparison of one CV profile with one test profile. It joins a pseudonym's CV to a test session, which
+/// belongs to an account, so it is kept in the vault and deleted with the CV or with the account link.
+/// </summary>
+[Table("integration_reports")]
+public class IntegrationReport
+{
+    [Key, Column("id")]
+    public Guid Id { get; set; }
+
+    [Column("pseudo_id")]
+    public Guid PseudoId { get; set; }
+
+    [Column("cv_id")]
+    public Guid CvId { get; set; }
+
+    [Column("cv_prediction_id")]
+    public Guid CvPredictionId { get; set; }
+
+    [Column("test_session_id")]
+    public Guid TestSessionId { get; set; }
+
+    [Column("rules_version"), MaxLength(32)]
+    public string RulesVersion { get; set; } = string.Empty;
+
+    /// <summary>The seven groups in snake_case: both levels, percent correct, state and recommendation.</summary>
+    [Column("per_group", TypeName = "jsonb")]
+    public string PerGroup { get; set; } = "[]";
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

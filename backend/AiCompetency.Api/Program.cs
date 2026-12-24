@@ -74,6 +74,8 @@ builder.Services.AddSingleton<AiCompetency.Api.Services.ICvAnalysisQueue, AiComp
 builder.Services.AddScoped<AiCompetency.Api.Services.CvModelRegistry>();
 builder.Services.AddScoped<AiCompetency.Api.Services.CvPredictionService>();
 builder.Services.AddScoped<AiCompetency.Api.Services.CvPredictionRunner>();
+// Phase 9: comparison of the CV and test profiles.
+builder.Services.AddScoped<AiCompetency.Api.Services.IntegrationService>();
 if (cvOptions.WorkersEnabled)
 {
     builder.Services.AddHostedService<AiCompetency.Api.Services.CvAnalysisWorker>();

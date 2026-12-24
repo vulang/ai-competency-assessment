@@ -50,6 +50,9 @@ import { FeatureService } from '../../core/features/feature.service';
            <a routerLink="/admin/reports/results" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2">
               <i class="bi bi-graph-up me-2"></i> Results
            </a>
+           <a routerLink="/admin/integration" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
+              <i class="bi bi-intersect me-2"></i> CV × test
+           </a>
         </nav>
 
         <div class="mt-auto pt-3 border-top border-secondary">
@@ -122,6 +125,10 @@ export const ADMIN_ROUTES: Routes = [
         {
             path: 'predictions',
             loadComponent: () => import('./predictions/predictions-admin.component').then(m => m.PredictionsAdminComponent)
+        },
+        {
+            path: 'integration',
+            loadComponent: () => import('./integration/integration-admin.component').then(m => m.IntegrationAdminComponent)
         },
         {
             path: 'irt-analysis',
