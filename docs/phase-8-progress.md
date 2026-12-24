@@ -139,8 +139,9 @@ running system, including Tier 3, are shown at `/admin/predictions` once it is.
 
 ## Thesis
 
-`docs/Luanvan_v8_13_CV_Test_SongSong.docx` is a draft for the owner's review: §2.15 (design), §3.11 (results of the CV path)
-and Appendix J (screens, made from a synthetic CV). In §3.11, the usability study and the comparison with the test profile
+`docs/Luanvan_v8_14_CV_Test_SongSong.docx` is a draft for the owner's review: §2.15 (design), §3.11 (results of the CV path)
+and Appendix J (screens, made from a synthetic CV). §2.10, §3.7 and G.3.7 describe the final Branch E, the in-memory
+indicator matching and the single opening of the test set. In §3.11, the usability study and the comparison with the test profile
 remain `[Cập nhật]`.
 
 ## Fixed on the way

@@ -254,7 +254,7 @@ several CVs.
   (DATA 1). They entered the guide with the rules confirmed after the full run of 2026-12-06, which labelled the
   test CVs too; the test set was locked on 2026-12-12. The rule that kept the pilot CVs out of test did not
   cover examples drawn later. The prompt thus states the level of one passage in each of 3 of the 56 test CVs.
-  The final comparison on the test set should report Tier 3 with and without these three CVs.
+  The final comparison on the test set (Table 3.8) reports Tier 3 with and without these three CVs.
 - **16 development CVs are sources** (8 of them pilot CVs), so Tier 3's development figures are partly in-sample,
   as Tier 0's are on the train split. On those 16 CVs Tier 3 zero-shot scores learnable macro-F1 0.93 and QWK
   0.93; on the other 322, 0.68 and 0.82, against 0.69 and 0.83 on all 338 (few-shot: 0.69 and 0.82 without
@@ -292,6 +292,18 @@ No choice was made on the test set. These were made on development data, and the
 
 ### G.3.7 The locked test set
 
-No model has read the test set. The evaluation code loads train and validation only, every run reports 338
-documents, and `compare.py` refuses runs whose documents differ. The leakage check is the only code that has
-read the test text after the lock, and it read no label.
+During development, no model read the test set. The development evaluation code loads train and validation only,
+every run reports 338 documents, and `compare.py` refuses runs whose documents differ. Between the lock and the
+opening, apart from rebuilding the dataset as cvds-v2, the leakage check is the only code that read the test text,
+and it read no label.
+
+The test set was opened once, on 2026-12-24, for the final comparison (Table 3.8). Hyperparameters, stacking
+weights, temperatures, abstention thresholds and the choice of Tier 3 as the primary tier were fixed on the 338
+development CVs before that; `cv-bundle-v1`, which holds the configuration of the primary and fallback tiers, was
+created on 2026-12-23.
+`eval_test.py` checks the document IDs and text hashes against the lock file before it runs. Tier 1, Tier 2 and
+Branch E learn from development CVs only. Results are reported on all 56 CVs and on the 53 left without the three
+prompt-example CVs (G.3.3).
+
+No model or threshold was adjusted to the test results. `cv-bundle-v1.1` and `v1.2` use the fixed thresholds, and
+their models learn from development CVs only.
