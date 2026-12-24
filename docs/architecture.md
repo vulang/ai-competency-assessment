@@ -64,7 +64,8 @@ CV Branch (Phase 3)
 CV Analysis (Phase 8)
 ---------------------
 - `POST /analyze` in cv-analyzer runs a versioned model bundle from the MinIO bucket `cv-models`:
-  Tier 3 (LLM) → Tier 1 (logistic regression) → Tier 0 (rules), with abstention per group.
+  Tier 3 (LLM) → Tier 1 (logistic regression) → Tier 0 (rules), with abstention per group. A bundle with
+  Branch E models (XLM-R and BGE-M3 on the CPU) links the evidence to behavior indicators.
 - The API is the only writer of `cv_predictions`. It publishes prediction IDs, never CV text, to the
   RabbitMQ queue `cv-analysis`; a hosted worker consumes them and calls cv-analyzer. A sweep republishes
   rows without a message and retries failures.

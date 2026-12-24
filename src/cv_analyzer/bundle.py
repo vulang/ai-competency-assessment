@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 BUNDLE_SCHEMA_VERSION = "1.0"
+BRANCH_E_FOLDER = "artifacts/branch-e"
+BRANCH_E_PREFIX = "branch_e/"
 REQUIRED_FIELDS = (
     "schema_version",
     "bundle_version",
@@ -90,6 +92,12 @@ class ModelBundle:
     def tau_for(self, tier: str) -> float:
         """The tier's own abstention threshold; the primary model's when the bundle has none for the tier."""
         return float((self.manifest["abstention"].get("tau_by_tier") or {}).get(tier, self.abstention_tau))
+
+    @property
+    def branch_e_folder(self) -> Path | None:
+        """The folder with the Branch E models, or None for a bundle without them."""
+        held = any(key.startswith(BRANCH_E_PREFIX) for key in self.manifest["artifacts"])
+        return self.root / BRANCH_E_FOLDER if held else None
 
     @property
     def require_valid_span(self) -> bool:

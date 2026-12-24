@@ -44,10 +44,10 @@ first error. Tier 3 is skipped when it has no key (`CV_TIER3_API_KEY`), when the
 
 ## Decisions to confirm
 
-1. **Branch E is not served.** `cv-bundle-v1` was approved with Branch E as explainer, but holds neither the BIO weights
-   nor the indicator matcher, and running them needs PyTorch and BGE-M3 in the service. Evidence comes from Tier 3
-   quotes and Tier 0 rule sentences. On the 338 development CVs, 5 of 1,352 positive Tier 3 results had no quote of
-   their own.
+1. **Branch E needs a final fit.** The owner decided on 2026-12-24 that Branch E stays in the served system. The service
+   can run it, but the Phase 7 runs did not save the weights, so they have to be fitted once more on the RTX PC and
+   packaged as `cv-bundle-v1.2`; see [Branch E models](#branch-e-models). Until then evidence comes from Tier 3 quotes
+   and Tier 0 rule sentences.
 2. **`cv-bundle-v1.1` replaces `cv-bundle-v1`.** v1 has one abstention threshold (0.75, tuned for Tier 3). v1.1 adds each
    tier's own frozen threshold from run `20261223T013049Z-ab4c03c4`, as used for Table 3.8: Tier 3 0.75, Tier 1 0.50,
    Tier 0 0.60. The models are the same.
@@ -59,6 +59,48 @@ first error. Tier 3 is skipped when it has no key (`CV_TIER3_API_KEY`), when the
    not say that de-identified text is sent to an LLM provider. Add this before publishing a form for use with Tier 3.
 6. **Bundles are not uploaded in the browser.** They contain a pickled model, which can run code when loaded, so
    publishing needs MinIO credentials. The registry pins the manifest's SHA-256, and a changed bundle is refused.
+
+## Branch E models
+
+Branch E (`hybrid-xlmr-bge-m3-sup`, thesis §2.10) explains the levels of the answering tier; it does not change them. Its
+spans carry the indicator they support. Where it finds none for a group, the Tier 0 rule sentences are used, and so they
+are for all groups when the models are missing or fail. Each run is recorded among the tier attempts as `branch_e`.
+
+This order was chosen on the out-of-fold predictions of Phases 5 and 7 (338 development CVs, 5 repeats, Tier 1 levels):
+
+| Evidence for Tier 1 levels | Coverage | Accuracy of accepted groups | Accepted groups with a level per repeat | Spans per group |
+|---|---|---|---|---|
+| Rule sentences | 85.7% | 92.3% | 67 | 3.4 |
+| Branch E, else rule sentences | 86.0% | 92.0% | 74 | 3.8 |
+
+With Tier 3 the choice changes no abstention.
+
+`export_branch_e` repeats the fit that Phase 7 evaluated on the locked test set: same seed, early-stopping split and
+threshold search, on the 338 development CVs. It does not read the test set and refuses to run without a CUDA GPU. On the
+PC, with the environment and the CV files of [Phase 6](phase-6-progress.md) and the GPU free:
+
+```bash
+cd ~/ai-competency-assessment && source .venv/bin/activate
+git fetch origin && git switch phase-8-cv-serving && git pull --ff-only
+PYTHONPATH=src python -m cv_analyzer.research.export_branch_e --out data/cv-private/branch-e/v1 2>&1 | tee ~/branch-e-export.log
+```
+
+Then on the Mac:
+
+```bash
+rsync -av <user>@100.122.134.62:~/ai-competency-assessment/data/cv-private/branch-e/v1 data/cv-private/branch-e/
+PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.package_bundle --version cv-bundle-v1.2 \
+  --ensemble-run data/cv-private/runs/20261223T013049Z-ab4c03c4 \
+  --branch-e-export data/cv-private/branch-e/v1 --out data/cv-private/bundles/cv-bundle-v1.2
+```
+
+The log shows whether the saved models give the same spans as the fitted ones (`Reload check`). The service image pins
+the PyTorch and Transformers versions of the PC in `src/cv_analyzer/requirements-models.txt`; `branch-e.json` records
+those of the export.
+
+On the CPU of the development machine, models of this size with random weights took 1.8 s for 3 windows and 15 spans, 3.4 s
+for 40 spans and 6.9 s for 7 windows and 80 spans, with a peak of 3.9 GB of memory. The service therefore keeps one bundle
+in memory. The image grows from 0.7 GB to 1.6 GB.
 
 ## Checks
 

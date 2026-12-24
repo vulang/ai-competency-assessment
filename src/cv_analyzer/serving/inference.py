@@ -4,9 +4,11 @@ The bundle's fallback chain (Tier 3 → Tier 1 → Tier 0) is tried in order; a 
 configured, fails, or exceeds its time budget passes the CV on, and every attempt is reported.
 
 A group is NEEDS_REVIEW when its calibrated confidence is below the tier's threshold, or when a level
-1–3 has no evidence span. Evidence is the Tier 3 quotes found in the text plus the sentences the Tier 0
-rules support. Spans are half-open code-point offsets into the stored text; the response quotes no text.
+1–3 has no evidence span. Evidence is the Tier 3 quotes found in the text plus the Branch E spans of the
+group, or the sentences the Tier 0 rules support where Branch E has none. Spans are half-open code-point
+offsets into the stored text; the response quotes no text.
 """
+import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +22,7 @@ from ..research import tier0, tier3
 from ..research.calibration import apply_temperature
 from .bundles import LoadedBundle
 
+logger = logging.getLogger("cv_analyzer")
 TIER3_ATTEMPTS = 2
 _executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="tier3")
 
@@ -129,11 +132,32 @@ def _run_tier0(record: dict, loaded: LoadedBundle, rules: dict, llm: dict, compl
 _RUNNERS = {"tier3": _run_tier3, "tier1": _run_tier1, "tier0": _run_tier0}
 
 
-def _evidence(level: int, quoted: list[dict], hits: list[tier0.Hit], sections: list[dict]) -> list[dict]:
+def _branch_e(record: dict, loaded: LoadedBundle, attempts: list[dict]) -> dict[str, list[dict]]:
+    """Evidence spans per group; empty when the bundle has no Branch E or it fails, which `attempts` reports."""
+    if loaded.bundle.branch_e_folder is None:
+        return {}
+    started = time.monotonic()
+    error, found = None, {}
+    if loaded.branch_e is None:
+        error = "branch_e_not_loadable"
+    else:
+        try:
+            found = {code: [{"start": s["start"], "end": s["end"], "indicator": s["indicator"], "source": "branch_e"}
+                            for s in spans] for code, spans in loaded.branch_e.predict(record).items()}
+        except Exception as exc:
+            logger.error("Branch E failed: %s", type(exc).__name__)
+            error = "branch_e_failed"
+    attempts.append({"tier": "branch_e", "error": error, "latency_ms": round((time.monotonic() - started) * 1000)})
+    return found
+
+
+def _evidence(level: int, quoted: list[dict], matched: list[dict], hits: list[tier0.Hit],
+              sections: list[dict]) -> list[dict]:
     if level == 0:
         return []
     spans = []
-    for span in quoted + [{"start": h.start, "end": h.end, "indicator": None, "source": "rule"} for h in hits]:
+    rules = [{"start": h.start, "end": h.end, "indicator": None, "source": "rule"} for h in hits]
+    for span in quoted + (matched or rules):
         if any(span["start"] < s["end"] and s["start"] < span["end"] and
                (span["source"] == "rule" or span["indicator"] == s["indicator"]) for s in spans):
             continue
@@ -176,12 +200,13 @@ def analyse(document: dict, loaded: LoadedBundle, allow_llm: bool = True, comple
         raise InferenceRefused("no_tier_available")
 
     tau, temperature = bundle.tau_for(used), bundle.temperature(used)
+    matched = _branch_e(record, loaded, attempts) if any(cell["level"] for cell in raw.values()) else {}
     groups = []
     for group in loaded.framework["groups"]:
         cell = raw[group["code"]]
         level = cell["level"]
         confidence = float(apply_temperature(cell["confidence"], temperature))
-        evidence = _evidence(level, cell["evidence"], rules[group["code"]]["hits"], record["sections"])
+        evidence = _evidence(level, cell["evidence"], matched.get(group["code"], []), rules[group["code"]]["hits"], record["sections"])
         reasons = []
         if confidence < tau:
             reasons.append("low_confidence")

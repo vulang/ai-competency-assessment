@@ -1,0 +1,5 @@
+# Branch E evidence models, installed in the service image from the CPU index of PyTorch.
+# The versions are those that the training PC exports the models with.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.11.0+cpu
+transformers==5.27.1

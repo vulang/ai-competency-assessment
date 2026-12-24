@@ -9,6 +9,7 @@ Settings: CV_MODELS_ENDPOINT (host:port), CV_MODELS_ACCESS_KEY, CV_MODELS_SECRET
 CV_MODELS_BUCKET (cv-models) and CV_BUNDLE_CACHE. The bucket holds one folder per version.
 """
 import json
+import logging
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import joblib
 
@@ -24,9 +26,14 @@ from ..annotation.framework import from_seed
 from ..bundle import BundleError, ModelBundle, sha256_file, verify_bundle
 from ..research import tier0
 
+if TYPE_CHECKING:
+    from .evidence import EvidenceModel
+
+logger = logging.getLogger("cv_analyzer")
 VERSION = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 MANIFEST = "bundle.json"
-MAX_LOADED = 2
+# With the Branch E models, one bundle takes several gigabytes of memory.
+MAX_LOADED = 1
 
 
 class BundleUnavailable(Exception):
@@ -44,6 +51,7 @@ class LoadedBundle:
     framework: dict
     lexicon: tier0.Lexicon
     tier1: dict | None
+    branch_e: "EvidenceModel | None" = None
 
 
 _loaded: OrderedDict[tuple[str, str], LoadedBundle] = OrderedDict()
@@ -114,7 +122,18 @@ def _load(root: Path, version: str, sha256: str) -> LoadedBundle:
         tier1 = joblib.load(bundle.artifact_path("tier1_model"))
     except Exception:  # e.g. another scikit-learn version; inference then falls back to Tier 0
         tier1 = None
-    return LoadedBundle(bundle, sha256, framework, lexicon, tier1)
+    return LoadedBundle(bundle, sha256, framework, lexicon, tier1, _load_branch_e(bundle, framework, lexicon))
+
+
+def _load_branch_e(bundle: ModelBundle, framework: dict, lexicon: tier0.Lexicon) -> "EvidenceModel | None":
+    if bundle.branch_e_folder is None:
+        return None
+    try:
+        from .evidence import EvidenceModel
+        return EvidenceModel.load(bundle.branch_e_folder, framework, lexicon)
+    except Exception as exc:  # e.g. PyTorch is not installed; evidence then comes from the Tier 0 rules
+        logger.error("Branch E of %s cannot be loaded: %s", bundle.version, type(exc).__name__)
+        return None
 
 
 def get_bundle(version: str, sha256: str) -> LoadedBundle:
@@ -129,7 +148,7 @@ def get_bundle(version: str, sha256: str) -> LoadedBundle:
         root = cache_dir() / f"{version}-{sha256[:16]}"
         if not (root / MANIFEST).is_file():
             _download(version, sha256, root)
-        _loaded[key] = _load(root, version, sha256)
-        while len(_loaded) > MAX_LOADED:
+        while len(_loaded) >= MAX_LOADED:
             _loaded.popitem(last=False)
+        _loaded[key] = _load(root, version, sha256)
         return _loaded[key]
