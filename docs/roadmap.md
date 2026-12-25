@@ -490,19 +490,21 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 **Liên hệ luận văn:** §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12, Phụ lục F, G, I, J.
 
+**Trạng thái: Đang thực hiện (2026-12-25).** Đã có phần mềm, phân tích chênh lệch giữa các nhóm nền và kết quả độ bền của Tầng 0. Còn thiếu lần chạy độ bền của Tầng 1 (trên PC) và Tầng 3 (có chi phí), điểm chuyên gia cho khuyến nghị, phiếu SUS và người tham gia cho Bảng 3.9. Chi tiết: [phase-10-progress.md](phase-10-progress.md).
+
 **Công việc**
 
 - [ ] **Fairness:** chênh lệch macro-F1/MAE theo nhóm nền (giới tính tự khai, năm tốt nghiệp, trường), chỉ báo cáo khi đủ mẫu; **phân tích proxy** bằng cách so sánh mô hình trên CV đã khử PII với CV đã loại thêm tên cơ sở đào tạo (dùng cấu hình của P3). Thuộc tính nền **không** được dùng làm đặc trưng.
 - [ ] **Độ bền:** nhiễu chính tả, bỏ dấu, đổi định dạng hoặc thứ tự section; phương sai qua seed; độ ổn định của LLM.
 - [ ] **Giải thích:** chuyên gia chấm mức hợp lý của span và khuyến nghị trên một mẫu ngẫu nhiên.
 - [ ] **Khả dụng:** tích hợp bảng hỏi **SUS** (10 câu) và phản hồi định tính vào UI; tính điểm SUS; kiểm thử chức năng theo checklist ở §3.11.
-- [ ] **Vận hành:** dashboard p50/p95 latency, tỷ lệ lỗi parsing, tỷ lệ fallback, chi phí LLM.
+- [x] **Vận hành:** dashboard p50/p95 latency, tỷ lệ lỗi parsing, tỷ lệ fallback, chi phí LLM.
 - [ ] **Đóng gói luận văn:**
-  - Script `make thesis-tables` tái tạo mọi bảng "[Cập nhật]" của Chương 3 từ manifest và model đã khóa.
+  - Script `make thesis-tables` tái tạo mọi bảng "[Cập nhật]" của Chương 3 từ manifest và model đã khóa. — *Đã có; các bảng chưa có dữ liệu được liệt kê trong `index.md`.*
   - Phụ lục F (cấu hình, seed), G (model card, kiểm tra rò rỉ), I (bảng đầy đủ theo nhóm), J (ảnh chụp giao diện).
   - Bảng môi trường 3.1 (phần cứng, OS, phiên bản thư viện, commit/tag).
   - Gắn tag release `thesis-v1.0`.
-- [ ] Cập nhật `README.md`, `docs/architecture.md` theo kiến trúc mới; viết lại `docs/ml-methods.md` để mô tả phương pháp CV-ML là chính, còn IRT/BKT thuộc phần mở rộng.
+- [x] Cập nhật `README.md`, `docs/architecture.md` theo kiến trúc mới; viết lại `docs/ml-methods.md` để mô tả phương pháp CV-ML là chính, còn IRT/BKT thuộc phần mở rộng.
 
 **Tiêu chí hoàn thành:** mọi ô "[Cập nhật]" trong Chương 3 đều có số liệu sinh tự động và tái lập được từ tag release.
 

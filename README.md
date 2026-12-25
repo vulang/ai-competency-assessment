@@ -1,6 +1,6 @@
 # AI Competency Assessment
 
-.NET 8 API, Angular 17 UI, and Python services for assessing AI competency. Phase 0 establishes the working development baseline; Phase 1 adds the thesis-aligned competency taxonomy and CV rubric; Phase 2 adds the parallel test branch: reviewed questions, blueprint-built standard forms, seven-group scores and levels, and CTT item analysis. Phase 3 adds consent-gated CV intake: a cv-analyzer service extracts, normalizes, sections and de-identifies PDF/DOCX CVs, with identifying data kept in a separate PII vault. Phase 8 analyses the de-identified text: a queue runs a versioned model bundle and candidates see a seven-group profile with its evidence. Phase 9 compares the CV and test profiles group by group, without an overall score. IRT/CAT/BKT are experimental extensions behind `Features:AdaptiveTesting` (off by default).
+.NET 8 API, Angular 17 UI, and Python services for assessing AI competency. Phase 0 establishes the working development baseline; Phase 1 adds the thesis-aligned competency taxonomy and CV rubric; Phase 2 adds the parallel test branch: reviewed questions, blueprint-built standard forms, seven-group scores and levels, and CTT item analysis. Phase 3 adds consent-gated CV intake: a cv-analyzer service extracts, normalizes, sections and de-identifies PDF/DOCX CVs, with identifying data kept in a separate PII vault. Phase 8 analyses the de-identified text: a queue runs a versioned model bundle and candidates see a seven-group profile with its evidence. Phase 9 compares the CV and test profiles group by group, without an overall score. Phase 10 adds the fairness and robustness analyses, a usability survey and `make thesis-tables`. IRT/CAT/BKT are experimental extensions behind `Features:AdaptiveTesting` (off by default).
 
 ## Start the development stack
 
@@ -107,6 +107,20 @@ Then open **CV analysis → Model registry** (`/admin/predictions`), choose **Lo
 
 The bundle's primary model is an LLM (Tier 3). It is used when `CV_TIER3_API_KEY` is set in `infra/.env` and, for participants' CVs, when PII recall has been verified for the preprocessing version (`/admin/annotation`). Otherwise the local Tier 1 model answers, and Tier 0 rules if that fails. The profile records which tier was used. `cv-bundle-v1.2` also runs the Branch E models, which link the evidence to behavior indicators; give cv-analyzer about 5 GB of memory for it.
 
+## Usability survey
+
+Participants with an analysed CV or a completed test can answer the ten SUS statements at `/candidate/usability`, and change or delete their answers. Staff see scores and comments without accounts at `/admin/usability` and can export the answers as CSV.
+
+## Thesis tables
+
+```bash
+make thesis-tables
+```
+
+This rebuilds the result tables of thesis Chapter 3 and Appendix I in `data/cv-private/thesis-tables` from the recorded runs named in `src/cv_analyzer/research/configs/thesis-tables-cvds-v2.yaml`. It trains nothing and calls no model. It computes the metrics again from the stored predictions, and stops if a metric or a table differs from the record. `index.md` lists the run and commit behind each table, and the tables that have no data yet. The runs and the dataset contain CV text and are not in the repository, so the command needs a machine that has them.
+
+The [Phase 10 notes](docs/phase-10-progress.md) describe the fairness and robustness runs.
+
 ## Checks
 
 ```bash
@@ -126,7 +140,7 @@ PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.evaluate /tmp/cv-synthet
 
 Backend integration tests use Testcontainers (PostgreSQL and RabbitMQ) and require Docker. To run only unit tests, add `--filter 'Category!=Integration'` to `dotnet test`. Schema checks and compose acceptance use disposable databases/projects and remove their own containers/volumes afterward. The compose validation script uses random localhost ports and the Compose `!override`/`!reset` features; Compose before 2.24 ignores `!override`, so stop other stacks that publish the default API/UI/ML/PostgreSQL ports when validating with an older release.
 
-`verify-stack.sh` reviews and publishes 35 synthetic questions, publishes a standard form, registers two synthetic candidates with real access tokens, checks admin 403 responses, hidden adaptive endpoints and isolated histories, submits both tests, and checks seven-group levels from the approved rule, CTT computed by the real ML service, and reports. For Phase 3 it publishes a test consent form and uploads a Vietnamese DOCX and a text PDF through the real cv-analyzer and MinIO. It then checks the de-identified results, and that the CVs' identifying values appear only in the `vault` schema and the `cv-raw` bucket, not in analysis tables or service logs. For Phase 8 it publishes a small synthetic model bundle, activates it, and checks the queued analysis and its Tier 1 fallback. For Phase 9 the participant with the CVs takes the standard test, and it checks the comparison of both profiles and the staff figures. It also verifies service health, frontend SPA routing, and the API proxy. External LLM generation and the full browser SSO redirect flow are outside this smoke test.
+`verify-stack.sh` reviews and publishes 35 synthetic questions, publishes a standard form, registers two synthetic candidates with real access tokens, checks admin 403 responses, hidden adaptive endpoints and isolated histories, submits both tests, and checks seven-group levels from the approved rule, CTT computed by the real ML service, and reports. For Phase 3 it publishes a test consent form and uploads a Vietnamese DOCX and a text PDF through the real cv-analyzer and MinIO. It then checks the de-identified results, and that the CVs' identifying values appear only in the `vault` schema and the `cv-raw` bucket, not in analysis tables or service logs. For Phase 8 it publishes a small synthetic model bundle, activates it, and checks the queued analysis and its Tier 1 fallback. For Phase 9 the participant with the CVs takes the standard test, and it checks the comparison of both profiles and the staff figures. For Phase 10 that participant answers the usability survey. It also verifies service health, frontend SPA routing, and the API proxy. External LLM generation and the full browser SSO redirect flow are outside this smoke test.
 
 The Docker API build defaults to SDK 8 / runtime 8. For a machine with an already cached compatible build SDK, validation accepts an override:
 
@@ -155,11 +169,12 @@ GitHub Actions runs backend/Testcontainers, frontend lint/tests/production build
 - [Phase 4 annotation, dataset tooling and verification](docs/phase-4-progress.md)
 - [Phase 8 CV analysis service, UI and verification](docs/phase-8-progress.md)
 - [Phase 9 comparison of CV and test profiles](docs/phase-9-progress.md)
+- [Phase 10 fairness, robustness, usability and thesis tables](docs/phase-10-progress.md)
 - [CV dataset datasheet](docs/cv-datasheet.md)
 - [CV annotation guide](docs/annotation-guide.md)
 - [Approved Appendices A/B](docs/appendix-a-b-v1.md)
 - [Appendix C draft: consent form and de-identification](docs/appendix-c-draft.md)
-- [Experimental IRT/CAT/BKT methods](docs/ml-methods.md)
+- [Methods: CV analysis, CTT and the IRT/CAT/BKT extension](docs/ml-methods.md)
 - [Generated PostgreSQL migration script](db/schema.sql) and [PII vault script](db/vault-schema.sql)
 
 The `p0-v1` catalogue is a compatibility seed for existing assessment skill mappings. Phase 1 adds structured question group/level fields and active `cv-v1` with 63 bilingual behavior indicators and four-level CV rubric rules. The project owner confirmed expert review and approval on 2026-10-12; the earlier draft remains inactive. Admins can edit copied drafts at `/admin/framework` and publish later versions. Existing published questions with unmapped legacy labels stop migration for reconciliation. `db/schema.sql` is generated with `dotnet ef migrations script --idempotent --context ApplicationDbContext` and `db/vault-schema.sql` with `--context VaultDbContext`; EF migrations are the schema source of truth.
