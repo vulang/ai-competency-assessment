@@ -1,7 +1,7 @@
 # Phase 10 — Fairness, robustness, usability and thesis tables
 
-Status: **in progress (2026-12-25).** The software is built, and the fairness and Tier 0 robustness results are in. The phase is
-not complete: Tier 1 and Tier 3 robustness, the expert ratings, the usability answers and Table 3.9 have no data yet; see
+Status: **in progress (2026-12-25).** The software is built, and the fairness and robustness results of Tiers 0, 1 and 3 are in.
+The phase is not complete: the expert ratings, the usability answers and Table 3.9 have no data yet; see
 [Open points](#open-points). Thesis §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12.
 
 ## What was built
@@ -40,27 +40,59 @@ Bold: the 95% interval of the difference from the reference group excludes 0.
   also depend on how much evidence a group has, so the error rates should be read first.
 - A bias that the labels share with a model does not show here.
 
-## Proxy and robustness, Tier 0
+## Proxy and robustness
 
-Run `20261225T093313Z-sensitivity-tier0-7cf9955d`. Each variant rewrites the CVs, and the levels are compared with those of the original text.
+Each variant rewrites the CVs, and the levels are compared with those of the original text.
 
-| Variant | CVs changed | Macro-F1, 5 groups (0.547 on the original text) | QWK (0.510) | Evidence lost |
-|---|---|---|---|---|
-| School names masked | 45 | −0.002 | −0.003 | 4.1% |
-| School and organisation names masked | 64 | −0.002 | −0.003 | 3.1% |
-| Typing errors in 2% of the words | 304 | +0.002 | −0.016 | 4.3% |
-| Typing errors in 5% of the words | 331 | **−0.016** | +0.060 | 8.6% |
-| Vietnamese without diacritics | 243 | **−0.084** | **−0.131** | 83.1% |
-| Line breaks and headings lost | 338 | **−0.165** | **−0.369** | 91.9% |
-| Sections in another order | 251 | 0 | 0 | 0% |
+| Tier | Run | Original text: macro-F1 (5 groups), QWK |
+|---|---|---|
+| 0 | `20261225T093313Z-sensitivity-tier0-7cf9955d` | 0.547, 0.510 |
+| 1 | `20261225T153615Z-sensitivity-tier1-7cf9955d` | 0.501, 0.381 |
+| 3 | `20261225T150735Z-sensitivity-tier3-7cf9955d` | 0.710, 0.854 |
 
-Bold: the paired 95% interval excludes 0. Evidence lost: cells above level 0 that fall to 0, among the changed CVs.
+Tier 1 refits the 25 recorded folds, and all its levels on the original text equal those of the Phase 5 run. Tier 3 made 1,575 calls
+for $1.64, all with a valid reply. One CV was not sent, because its rewritten text contained something that looks like an identifier.
 
-- **Names of schools and organisations are not a proxy for Tier 0.** Four cells change: two because "School" in a name is a cue of the
-  lexicon, and two because the mask covered neighbouring words. This says nothing yet about Tiers 1 and 3.
+Evidence lost: cells above level 0 that fall to 0, among the changed CVs. The last column is a second Tier 3 run on the original
+text of the same CVs, so it shows how much the LLM changes without any rewriting.
+
+| Variant | CVs changed | Tier 0 | Tier 1 | Tier 3 | Tier 3, repeated without rewriting |
+|---|---|---|---|---|---|
+| School names masked | 45 | 4.1% | 3.0% | 2.1% | 4.3% |
+| School and organisation names masked | 64 | 3.1% | 2.8% | 3.1% | 3.9% |
+| Typing errors in 2% of the words | 304 | 4.3% | 0.6% | 3.7% | 5.1% |
+| Typing errors in 5% of the words | 331 | 8.6% | 1.3% | 6.0% | 5.3% |
+| Vietnamese without diacritics | 243 | 83.1% | 42.7% | 5.3% | 4.0% |
+| Line breaks and headings lost | 338 | 91.9% | 0% | 4.8% | 5.3% |
+| Sections in another order | 251 | 0% | 0.1% | 6.2% | 5.4% |
+
+Difference in macro-F1 (5 groups) and QWK from the original text, over all 338 CVs:
+
+| Variant | Tier 0 | Tier 1 | Tier 3 |
+|---|---|---|---|
+| School names masked | −0.002, −0.003 | **−0.003**, **−0.005** | −0.018, −0.006 |
+| School and organisation names masked | −0.002, −0.003 | **−0.003**, **−0.005** | −0.007, +0.018 |
+| Typing errors in 2% of the words | +0.002, −0.016 | +0.002, +0.001 | −0.090, −0.043 |
+| Typing errors in 5% of the words | **−0.016**, +0.060 | −0.003, **−0.005** | −0.003, −0.013 |
+| Vietnamese without diacritics | **−0.084**, **−0.131** | **−0.031**, **−0.058** | −0.072, −0.037 |
+| Line breaks and headings lost | **−0.165**, **−0.369** | 0, 0 | +0.004, −0.023 |
+| Sections in another order | 0, 0 | 0, 0 | −0.077, +0.003 |
+| Original text, second run | — | — | −0.061, −0.006 |
+
+Bold: the paired 95% interval excludes 0.
+
+- **Names of schools and organisations have little or no effect.** For Tier 0, four cells change: two because "School" in a name is a cue of
+  the lexicon, and two because the mask covered neighbouring words. For Tier 1 the effect is measurable but at most 0.005, and none is
+  measurable when the model is also trained on masked text. For Tier 3 the change is no larger than between two runs on the same text.
+  Only 45 and 64 CVs contain such names, so a small effect on Tier 3 could go unseen.
 - **Tier 0 fails on text without diacritics or without line structure.** Its cues are written with diacritics, and a CV without
   headings becomes one header section, which the rules do not count. Tier 0 is the last fallback, so a CV of this kind gets level 0
   for most groups.
+- **Tier 1 loses 43% of its evidence without diacritics,** but typing errors, layout and section order barely change it.
+- **No rewriting has a measurable effect on Tier 3.** It changes 3.6–5.4% of the cells, against 3.8–6.3% between two runs on the original
+  text of the same CVs. The macro-F1 of Tier 3 rests on a few CVs at the high levels: a second run alone moves it by −0.061, so
+  differences of this size are not evidence of an effect.
+- Tier 2 and Branch E were not tested.
 
 Variation over seeds and repeated LLM runs is in Tables 3.4–3.6: SD of macro-F1 at most 0.01 for Tier 1, and the same
 level in all three zero-shot runs for 94.1% of the cells.
@@ -95,26 +127,15 @@ different CVs. The serving code of `cv-bundle-v1.2` produced them from the recor
 
 3. Set `runs.recommendations` in `configs/thesis-tables-cvds-v2.yaml` to that directory.
 
-## Remaining robustness runs
-
-**Tier 1** refits the 25 recorded folds, so it runs on the PC, with this branch, the CV files and the Phase 5 run directory:
-
-```bash
-PYTHONPATH=src python -m cv_analyzer.research.sensitivity \
-  src/cv_analyzer/research/configs/sensitivity-cvds-v2.yaml --tier tier1
-```
-
-It reports how far the refitted models reproduce the recorded predictions, and adds models retrained on masked text.
-
-**Tier 3** makes about 1,600 calls, about $2 at the Phase 6 price, and needs `CV_TIER3_API_KEY`:
+## Repeating the robustness runs
 
 ```bash
 PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.sensitivity \
-  src/cv_analyzer/research/configs/sensitivity-cvds-v2.yaml --tier tier3
+  src/cv_analyzer/research/configs/sensitivity-cvds-v2.yaml --tier tier0
 ```
 
-It sends only de-identified CVs and skips any in which a rewritten text looks like an identifier. Replies are cached. Afterwards
-set `sensitivity_tier1` and `sensitivity_tier3` in the thesis-tables configuration to the new run directories.
+- `--tier tier1` refits the 25 recorded folds and needs the Phase 5 run directory.
+- `--tier tier3` needs `CV_TIER3_API_KEY`. It sends only de-identified CVs and caches the replies.
 
 ## Checks
 
@@ -132,7 +153,7 @@ All on 2026-12-25, on the development machine (Apple silicon, Docker).
 
 - **Table 3.9 and the SUS score need participants.** The study has none so far. Without them, the thesis has to present both as a
   demonstration.
-- The Tier 1 and Tier 3 robustness runs and the expert ratings, as described above.
+- The expert ratings of the recommendations, as described above.
 - **The institution detector of `pp-v1` has errors:** 47 of the 121 stored spans start inside a Vietnamese word, and some cover
   neighbouring words. The analysis trims them. A fix in `preprocessing/institutions.py` needs a new preprocessing version.
 - The thesis text (§3.10–3.13, the conclusion, Appendices F and I, Table 3.1) and the release tag `thesis-v1.0` follow once the numbers

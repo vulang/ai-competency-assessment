@@ -13,8 +13,8 @@ runs:
   test: data/cv-private/runs/test-eval-cvds-v2
   fairness: data/cv-private/runs/20261225T093313Z-fairness-8829782a
   sensitivity_tier0: data/cv-private/runs/20261225T093313Z-sensitivity-tier0-7cf9955d
-  sensitivity_tier1: null
-  sensitivity_tier3: null
+  sensitivity_tier1: data/cv-private/runs/20261225T153615Z-sensitivity-tier1-7cf9955d
+  sensitivity_tier3: data/cv-private/runs/20261225T150735Z-sensitivity-tier3-7cf9955d
   recommendations: null
 # name is the model's name in the test evaluation.
 appendix_i:
