@@ -1,0 +1,44 @@
+# Silver-labelled public resumes for pre-training Tier 2. Run, in this order:
+#   python -m cv_analyzer.research.silver {prepare,check,label} src/cv_analyzer/research/configs/silver-tier2.yaml
+# check and label call the LLM and need CV_SILVER_API_KEY (an OpenRouter key).
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+framework: data/frameworks/cv-v1.yaml
+tier0:
+  lexicon: data/dictionary/cv-lexicon-v1.yaml
+evaluation:
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+sample: data/cv-private/silver/sample.jsonl
+# The sources of cvds-v2 and the profiles reserved for a new test set.
+other_samples:
+  - data/cv-private/djinni/sample.jsonl
+  - data/cv-private/djinni-2/sample.jsonl
+  - data/cv-private/djinni-test-2/sample.jsonl
+seed: 61
+documents: 3000
+# The thresholds the cvds-v2 build used for one leak group, and the sentence length of the leakage check.
+duplicates: {jaccard: 0.8, cosine: 0.9, sentence_words: 8}
+families:
+  data and AI: [Data Science, Data Analyst, Data Engineer, Python]
+  other software: [JavaScript, QA, QA Automation, DevOps, Java, .NET, Lead]
+  business and design: [Project Manager, Product Manager, Business Analyst, Marketing, Design, Support, HR]
+# Neither an annotator (Gemini, Qwen) nor the translator (OpenAI) of cvds-v2, nor the Tier 3 model.
+tier3_model: deepseek/deepseek-v4.1-flash-1017
+labeller:
+  base_url: https://openrouter.ai/api/v1
+  model: anthropic/claude-haiku-5.5
+  max_tokens: 16000
+  extra_body:
+    provider: {order: [anthropic], allow_fallbacks: false}
+    reasoning: {effort: medium}
+  timeout_seconds: 180
+  workers: 8
+# Fixed before the first call. Outside the reference family the labeller may miss no more evidence than Tier 0.
+check:
+  per_family: 40
+  min_qwk: 0.7
+  reference_family: data and AI
+cache: data/cv-private/silver/cache
+output: data/cv-private/silver

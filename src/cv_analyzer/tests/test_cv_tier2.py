@@ -219,6 +219,51 @@ def test_run_evaluates_every_variant_once_per_fold_and_resumes(tmp_path):
     assert again["folds_sha256"] == result["folds_sha256"]
 
 
+def test_head_keeps_what_the_silver_labels_taught():
+    silver, gold = np.zeros((40, len(GROUPS)), dtype=int), np.zeros((20, len(GROUPS)), dtype=int)
+    silver[:10, DATA], silver[10:15, DATA], gold[:8, DATA] = 1, 2, 1
+    before = tier2.Head("coral", silver, min_support=3, weighted=True)
+    head = tier2.Head("coral", gold, min_support=3, weighted=True, pretrained=before)
+    assert head.learned[DATA].tolist() == [True, False, False]
+    assert head.predicted[DATA].tolist() == [True, True, False]
+    logits = np.full((1, len(GROUPS), 3), 4.0)
+    assert head.predict(logits)[0][0, DATA] == 2
+    assert tier2.Head("coral", gold, min_support=3, weighted=True).predict(logits)[0][0, DATA] == 1
+
+
+def test_silver_pretraining_runs_once_per_seed_and_resumes(tmp_path):
+    dev, silver = toy_dev(), toy_dev(48)
+    path = tmp_path / "silver.jsonl"
+    path.write_text("".join(json.dumps({**r, "levels": dict(zip(GROUPS, row.tolist()))}) + "\n"
+                            for r, row in zip(silver.records, silver.labels)), encoding="utf-8")
+    encoder = tiny_encoder()
+    cfg = config({"both": {"encoder": "tiny", "silver": 48, "label": "Silver + gold"},
+                  "silver-only": {"encoder": "tiny", "silver": 48, "gold": False}}, epochs=3)
+    cfg["tier2"]["silver"] = {"path": str(path), "sha256": tier2.file_sha256(path)}
+    cfg["tier2"]["pretraining"] = {"epochs": 40, "patience": 40}
+    cfg["tier2"]["encoders"]["tiny"].update(checkpoint="toy", revision="0")
+    cfg["explain"] = None
+
+    def run():
+        return tier2.run(cfg, dev, tmp_path / "run", torch.device("cpu"), loader=lambda *a: encoder,
+                         log=lambda *a, **k: None)
+
+    result, raw = run()
+    assert len(encoder.builds) == 2 * (1 + 3)
+    assert [len(result["training"][n]["pretraining"]) for n in ("both", "silver-only")] == [1, 1]
+    assert result["training"]["silver-only"]["tasks"][0]["fit"] == 0
+    levels = raw["models"]["silver-only"]["levels"][0]
+    assert (levels[:, DATA] == dev.labels[:, DATA]).mean() > (dev.labels[:, DATA] == 0).mean()
+    assert "## Pre-training on silver labels" in tier2.details(result, cfg)
+    assert "silver labels" in tier2.model_card(result, cfg, {"device": "cpu", "libraries": {}})
+    again, _ = run()
+    assert len(encoder.builds) == 8 and again["models"] == result["models"]
+
+    cfg["tier2"]["silver"]["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="does not match the hash"):
+        run()
+
+
 def test_integrated_gradients_are_complete():
     dev = toy_dev()
     encoder = tiny_encoder()

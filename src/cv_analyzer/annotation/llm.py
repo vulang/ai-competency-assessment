@@ -29,7 +29,7 @@ class AnnotatorProfile:
     model: str
     api_key: str
     prompt_version: str
-    temperature: float = 0.0
+    temperature: float | None = 0.0
     seed: int | None = 7
     json_mode: bool = True
     timeout_seconds: float = 120.0
@@ -75,7 +75,9 @@ def complete(profile: AnnotatorProfile, messages: list[dict]) -> tuple[str, dict
     A router such as OpenRouter names the provider that served the call; it is added to the usage as
     `provider`.
     """
-    payload = {"model": profile.model, "messages": messages, "temperature": profile.temperature}
+    payload = {"model": profile.model, "messages": messages}
+    if profile.temperature is not None:
+        payload["temperature"] = profile.temperature
     if profile.seed is not None:
         payload["seed"] = profile.seed
     if profile.max_tokens is not None:
