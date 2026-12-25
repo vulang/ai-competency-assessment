@@ -187,6 +187,7 @@ def check_cv_analysis(api, admin, ids):
         assert spans and all(s.strip() for s in spans), profile
     status, summary = request(api, '/api/admin/cv/predictions/summary', token=admin)
     assert status == 200 and summary['byStatus'] == {'Done': 2}, summary
+    assert summary['preprocessing']['processed'] >= 2 and summary['preprocessing']['failed'] == 0, summary
     print('CV analysis latency (ms):', json.dumps({k: summary[k] for k in ('analysisMs', 'requestToResultMs')}))
 
 
@@ -215,6 +216,21 @@ def check_integration(api, admin):
     assert request(api, '/api/admin/integration/cases', token=admin)[0] == 400  # a purpose is required
     status, cases = request(api, '/api/admin/integration/cases?purpose=research_analysis', token=admin)
     assert status == 200 and len(cases) == 1 and started['sessionId'] not in json.dumps(cases), cases
+
+
+def check_usability(api, admin):
+    """Phase 10: a participant who used the system answers the SUS survey, and staff get the scores without accounts."""
+    token = login(api, 'cv-phase3@example.com')
+    status, body = request(api, '/api/usability', token=token)
+    assert status == 200 and body == {'eligible': True, 'response': None}, body
+    answers = {'answers': [5, 1] * 5, 'comment': 'Synthetic comment', 'language': 'en'}
+    assert request(api, '/api/usability', {**answers, 'answers': [6] * 10}, token, method='PUT')[0] == 400
+    assert request(api, '/api/usability', answers, token, method='PUT')[0] == 204
+    assert request(api, '/api/admin/usability/summary', token=token)[0] == 403
+    status, summary = request(api, '/api/admin/usability/summary', token=admin)
+    assert status == 200 and summary['scores']['mean'] == 100 and summary['comments'] == ['Synthetic comment'], summary
+    status, table = request(api, '/api/admin/usability/export', token=admin)
+    assert status == 200 and len(table.strip().splitlines()) == 2 and 'Synthetic' not in table, table
 
 
 def login(base, email):
@@ -304,6 +320,7 @@ def main():
     check_cv_annotation(args.api, admin, ids)
     check_cv_analysis(args.api, admin, ids)
     check_integration(args.api, admin)
+    check_usability(args.api, admin)
     if args.pii_out:
         with open(args.pii_out, 'w', encoding='utf-8') as handle:
             handle.write('\n'.join(CV_PII) + '\n')

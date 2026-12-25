@@ -16,11 +16,14 @@ internal sealed class TestDbContext(DbContextOptions<ApplicationDbContext> optio
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        // SQLite stores decimals as text, which breaks numeric check constraints.
+        // SQLite has no array functions and stores decimals as text, which breaks numeric check constraints.
         if (Database.IsSqlite())
+        {
+            builder.Entity<UsabilityResponse>().Metadata.RemoveCheckConstraint("ck_usability_responses_answers");
             foreach (var property in builder.Model.GetEntityTypes().SelectMany(e => e.GetProperties())
                          .Where(p => p.ClrType == typeof(decimal) || p.ClrType == typeof(decimal?)))
                 property.SetProviderClrType(typeof(double));
+        }
         builder.Entity<Question>().Property(q => q.Metadata)
             .HasConversion(v => v.RootElement.GetRawText(), v => JsonDocument.Parse(v, default(JsonDocumentOptions)));
         builder.Entity<QuestionGenerationPlan>().Property(q => q.PlanJson)

@@ -1,90 +1,67 @@
-AI Competency Assessment Architecture
-=====================================
+# Architecture
 
-This document captures a textual version of the provided architecture diagram so it can
-be reviewed alongside the implementation.
+The system has two branches that never merge into one score: CV analysis (the main method of the thesis) and a parallel
+standard test. The methods are described in [ml-methods.md](ml-methods.md).
 
-Frontend (Angular)
-------------------
-- Candidate web app and admin portal.
-- HTTPS + WSS (SignalR) for realtime chat/monitoring.
-- Auth tokens issued by the identity service, validated at the API gateway.
+## Components
 
-API Gateway + Security
-----------------------
-- TLS termination, routing, and auth token validation.
-- Optional rate limits and request logging.
+| Component | Technology | Role |
+|---|---|---|
+| Web app | Angular 17 | Candidate pages (`/candidate`) and staff pages (`/admin`) |
+| API | .NET 8, EF Core, OpenIddict | Accounts and tokens, all business rules, the only writer of the database |
+| cv-analyzer | Python, FastAPI | Text extraction and de-identification (`pp-v1`), CV analysis with a model bundle; keeps no data |
+| ml-service | Python, FastAPI | CTT item analysis; IRT and BKT for the adaptive extension |
+| question-generator | Python, FastAPI | Drafts questions with an LLM; people review and publish them |
+| PostgreSQL | schemas `public` and `vault` | Structured data; `vault` holds everything that links a CV to a person |
+| MinIO | buckets `cv-raw` and `cv-models` | Original CV files, model bundles |
+| RabbitMQ | queue `cv-analysis` | CV analysis jobs |
 
-Backend Services (.NET / Minimal APIs)
---------------------------------------
-- Identity service: user management, roles, token issuance.
-- Competency core service: frameworks, domains, skills, criteria.
-- Content management service: question bank and attachments.
-- Reporting & analytics service: exam outcomes, score distribution.
-- Exam sandbox service: orchestrates sandbox runs, collects logs, and pushes
-  events for grading.
+The Compose stack also starts MongoDB and Qdrant. The running services do not use them; the research code of Branch E can use
+Qdrant as an indicator index.
 
-AI Grading Engine
------------------
-- LLM-as-a-judge logic orchestrated by Semantic Kernel functions.
-- Receives candidate answers (and sandbox logs when applicable).
-- Emits structured grading results and feedback.
+The browser reaches the API through the web server's `/api` proxy and signs in with OIDC. The API validates its own tokens and
+checks roles on every staff endpoint. The Python services are called only by the API.
 
-Sandbox Isolation
------------------
-- Executes candidate code in containerized sandboxes.
-- Streams stdout/stderr and runtime metrics to the backend.
+## CV branch
 
-AI Integration Service
-----------------------
-- Central integration layer for model routing and prompt orchestration.
-- Talks to external LLM APIs (OpenAI, Gemini, Claude) or internal models.
+```
+upload → cv-raw (original) → cv-analyzer: extract, de-identify, split into sections
+           ├─ replaced values, account ↔ pseudonym, consent, audit log → schema vault
+           └─ de-identified text under a pseudonym → cv_documents
+cv_documents → queue cv-analysis (prediction id only) → cv-analyzer: bundle → cv_predictions → profile
+```
 
-Async Messaging
---------------
-- Message queue for grading jobs and long-running tasks.
+- **Intake.** A CV needs active consent. Pending rows in `cv_documents` are the processing queue, and a hosted worker calls
+  cv-analyzer. Another worker deletes originals and replaced values after 24 months. See
+  [phase-3-progress.md](phase-3-progress.md).
+- **Analysis.** A versioned bundle holds the models, thresholds and hashes. The tiers are tried in order: Tier 3 (LLM), Tier 1
+  (logistic regression), Tier 0 (rules). Branch E links the evidence to behavior indicators. A group without enough
+  confidence or evidence is marked for review instead of getting a level.
+- **Registry.** `cv_model_bundles` has one active version and the SHA-256 of each manifest, which cv-analyzer checks before
+  loading. Activating an earlier version rolls back. A sweep republishes jobs without a message and retries failures. See
+  [phase-8-progress.md](phase-8-progress.md).
 
-Data Layer
-----------
-- Primary relational store (PostgreSQL) for structured entities.
-- Interaction store (MongoDB) for chat and session traces.
-- Vector store (pgvector/Qdrant/Pinecone) for semantic retrieval.
-- Object storage (S3/MinIO/Azure Blob) for submissions and artifacts.
+## Test branch
 
-CV Branch (Phase 3)
--------------------
-- cv-analyzer (Python, stateless): extracts PDF/DOCX text with OCR fallback, normalizes it,
-  replaces PII with type tokens, splits sections and sets quality flags (`pp-v1`).
-- The API stores originals in the private MinIO bucket `cv-raw`, identifying data (account ↔
-  pseudonym, consent, file records, replaced values, append-only audit log) in the PostgreSQL
-  `vault` schema, and de-identified text in `cv_documents` under a pseudonym.
-- Pending rows in `cv_documents` are the processing queue; a hosted worker calls cv-analyzer and
-  another applies the 24-month retention period. See docs/phase-3-progress.md.
+- Questions go from draft to reviewed to published. A blueprint and a seed build a form; publishing freezes it.
+- Submission stores a score and a level per group (`tl-v1`). ml-service computes the CTT statistics from the stored
+  responses. See [phase-2-progress.md](phase-2-progress.md).
+- The adaptive test and the IRT/BKT profile are an extension behind `Features:AdaptiveTesting`, off by default.
 
-CV Analysis (Phase 8)
----------------------
-- `POST /analyze` in cv-analyzer runs a versioned model bundle from the MinIO bucket `cv-models`:
-  Tier 3 (LLM) → Tier 1 (logistic regression) → Tier 0 (rules), with abstention per group. A bundle with
-  Branch E models (XLM-R and BGE-M3 on the CPU) links the evidence to behavior indicators.
-- The API is the only writer of `cv_predictions`. It publishes prediction IDs, never CV text, to the
-  RabbitMQ queue `cv-analysis`; a hosted worker consumes them and calls cv-analyzer. A sweep republishes
-  rows without a message and retries failures.
-- `cv_model_bundles` is the registry: one active version, and the SHA-256 of each manifest, which
-  cv-analyzer checks before loading. See docs/phase-8-progress.md.
+## Comparison and evaluation
 
-CV and Test Comparison (Phase 9)
---------------------------------
-- The API pairs a participant's current CV profile with their latest standard form and compares the two
-  levels per group under rule `int-v1`: four states and a recommendation, with no overall score.
-- `vault.integration_reports` stores the comparison. It is in the vault because it joins a pseudonym's CV
-  to a test session, which belongs to an account. See docs/phase-9-progress.md.
+- **Comparison.** Rule `int-v1` compares the CV and test levels per group. The reports are in the vault, because they join a
+  pseudonym's CV to a test session of an account. See [phase-9-progress.md](phase-9-progress.md).
+- **Usability.** `usability_responses` holds one SUS answer per account. Staff see scores and comments without accounts.
+- **Operations.** `/admin/predictions` shows p50/p95 times, unreadable CVs, the share of analyses per tier, fallbacks and LLM
+  cost.
+- **Research.** The code in `src/cv_analyzer/research` trains and evaluates the models outside the services and writes each run
+  to `data/cv-private/runs`. `make thesis-tables` rebuilds the thesis tables from those runs. See
+  [phase-10-progress.md](phase-10-progress.md).
 
-Key Flows
----------
-- Candidate starts exam -> session created -> answers stored -> grading job queued.
-- Sandbox questions run in containers -> logs stored -> grading engine uses logs.
-- Admin manages frameworks, domains, skills, questions, and exam composition.
-- Candidate consents -> uploads a CV -> original stored in the vault bucket -> cv-analyzer
-  de-identifies it -> PII to the vault schema, de-identified text to the analysis schema
-  -> analysis queued -> seven-group profile with evidence and suggestions.
-- Candidate has a CV profile and a completed standard form -> both profiles side by side with advice.
+## Privacy boundaries
+
+- Tables outside `vault` and the service logs contain no identifying values of a CV. `scripts/verify-stack.sh` checks this.
+- An LLM receives only de-identified text, only when PII recall has been verified for the preprocessing version, and never a
+  text in which an identifier is still detected.
+- Staff read CVs under a pseudonym after stating a purpose, and every read is logged.

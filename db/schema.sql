@@ -2888,3 +2888,36 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225093524_AddUsabilityResponses') THEN
+    CREATE TABLE usability_responses (
+        user_id character varying(450) NOT NULL,
+        instrument_version character varying(32) NOT NULL,
+        language character varying(2) NOT NULL,
+        answers integer[] NOT NULL,
+        comment character varying(2000),
+        used_cv boolean NOT NULL,
+        used_test boolean NOT NULL,
+        submitted_at timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_usability_responses" PRIMARY KEY (user_id),
+        CONSTRAINT ck_usability_responses_answers CHECK (cardinality(answers) = 10 AND 1 <= ALL (answers) AND 5 >= ALL (answers)),
+        CONSTRAINT ck_usability_responses_language CHECK (language IN ('vi','en')),
+        CONSTRAINT ck_usability_responses_used CHECK (used_cv OR used_test),
+        CONSTRAINT "FK_usability_responses_AspNetUsers_user_id" FOREIGN KEY (user_id) REFERENCES "AspNetUsers" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225093524_AddUsabilityResponses') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261225093524_AddUsabilityResponses', '8.0.21');
+    END IF;
+END $EF$;
+COMMIT;
+

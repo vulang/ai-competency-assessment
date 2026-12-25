@@ -1,0 +1,112 @@
+.survey {
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.75rem 0 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+
+.languages {
+  display: flex;
+  gap: 0.5rem;
+
+  [aria-pressed='true'] {
+    font-weight: 600;
+    text-decoration: underline;
+  }
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+fieldset {
+  margin: 0.75rem 0 0;
+  padding: 1rem 0 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+
+  &.unanswered legend {
+    color: var(--color-danger-text);
+  }
+}
+
+legend {
+  float: none;
+  width: auto;
+  margin-bottom: 0;
+  font-size: 1rem;
+}
+
+.scale {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 2.75rem;
+    padding: 0.5rem 0;
+    cursor: pointer;
+  }
+
+  input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+.end {
+  flex: 0 1 9rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.comment {
+  display: block;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+}
+
+.problem {
+  margin: 1rem 0 0;
+  color: var(--color-danger-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 575.98px) {
+  .scale {
+    justify-content: space-between;
+  }
+
+  .end {
+    display: none;
+  }
+}

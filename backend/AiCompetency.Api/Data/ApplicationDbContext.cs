@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,6 +41,7 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<CvModelBundle> CvModelBundles { get; set; }
     public DbSet<CvPrediction> CvPredictions { get; set; }
     public DbSet<CvPredictionFeedback> CvPredictionFeedback { get; set; }
+    public DbSet<UsabilityResponse> UsabilityResponses { get; set; }
     public DbSet<AdaptiveTestSession> AdaptiveTestSessions { get; set; }
     public DbSet<AdaptiveResponse> AdaptiveResponses { get; set; }
 
@@ -197,6 +199,14 @@ public class ApplicationDbContext : IdentityDbContext
         {
             t.HasCheckConstraint("ck_cv_prediction_feedback_level", "level BETWEEN 0 AND 3");
             t.HasCheckConstraint("ck_cv_prediction_feedback_group", $"group_code IN ({groupCodes})");
+        });
+
+        builder.Entity<UsabilityResponse>().HasOne<IdentityUser>().WithOne().HasForeignKey<UsabilityResponse>(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<UsabilityResponse>().ToTable("usability_responses", t =>
+        {
+            t.HasCheckConstraint("ck_usability_responses_answers", "cardinality(answers) = 10 AND 1 <= ALL (answers) AND 5 >= ALL (answers)");
+            t.HasCheckConstraint("ck_usability_responses_language", "language IN ('vi','en')");
+            t.HasCheckConstraint("ck_usability_responses_used", "used_cv OR used_test");
         });
 
         builder.Entity<ExamQuestion>()

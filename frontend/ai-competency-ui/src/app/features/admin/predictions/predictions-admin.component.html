@@ -35,7 +35,14 @@
         <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
             <div class="text-muted small">With a group to review</div>
             <div class="fs-5">{{ s.needsReviewRate === null ? '—' : (s.needsReviewRate | percent:'1.0-1') }}</div>
+            <div class="small text-muted">Fallback: {{ s.fallbackRate === null ? '—' : (s.fallbackRate | percent:'1.0-1') }}</div>
             <div class="small text-muted">LLM cost: {{ s.llmCostUsd | currency:'USD':'symbol':'1.2-4' }}</div>
+        </div></div>
+        <div class="col-sm-6 col-lg-3"><div class="card-common bg-white">
+            <div class="text-muted small">CVs that could not be read</div>
+            <div class="fs-5">{{ s.preprocessing.failureRate === null ? '—' : (s.preprocessing.failureRate | percent:'1.0-1') }}</div>
+            <div class="small text-muted">{{ s.preprocessing.failed }} of {{ s.preprocessing.processed }}</div>
+            <div class="small text-warning" *ngFor="let e of entries(s.preprocessing.errors)">{{ e[0] }}: {{ e[1] }}</div>
         </div></div>
     </div>
 

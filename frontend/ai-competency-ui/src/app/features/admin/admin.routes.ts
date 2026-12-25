@@ -53,6 +53,9 @@ import { FeatureService } from '../../core/features/feature.service';
            <a routerLink="/admin/integration" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
               <i class="bi bi-intersect me-2"></i> CV × test
            </a>
+           <a routerLink="/admin/usability" routerLinkActive="active" class="nav-link text-white-50 d-flex align-items-center rounded px-3 py-2 ps-4 small">
+              <i class="bi bi-chat-square-text me-2"></i> Usability survey
+           </a>
         </nav>
 
         <div class="mt-auto pt-3 border-top border-secondary">
@@ -129,6 +132,10 @@ export const ADMIN_ROUTES: Routes = [
         {
             path: 'integration',
             loadComponent: () => import('./integration/integration-admin.component').then(m => m.IntegrationAdminComponent)
+        },
+        {
+            path: 'usability',
+            loadComponent: () => import('./usability/usability-admin.component').then(m => m.UsabilityAdminComponent)
         },
         {
             path: 'irt-analysis',
