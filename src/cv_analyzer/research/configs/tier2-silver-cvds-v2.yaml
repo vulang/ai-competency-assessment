@@ -16,8 +16,8 @@ tier0:
 tier2:
   silver:
     path: data/cv-private/silver/silver.jsonl
-    # From silver.json, once the labels exist.
-    sha256: null
+    # From silver.json.
+    sha256: be300af234193fabe5547ea40bce2d8772f56cb4406a758f49cc0cd797d8f3e0
   encoders:
     xlmr:
       checkpoint: FacebookAI/xlm-roberta-base

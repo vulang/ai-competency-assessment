@@ -60,11 +60,16 @@ def profile(config: dict) -> AnnotatorProfile:
                             timeout_seconds=labeller["timeout_seconds"])
 
 
+def order_key(seed: int, record_id: str) -> str:
+    """Differs from the hash that drew the sample: in that order, profiles of a large pool come first."""
+    return _rank(seed, f"order:{record_id}")
+
+
 def prepare(rows: list[dict], others: list[dict], seed: int, limits: dict) -> tuple[list[dict], Counter]:
     """Documents in seeded order and why profiles were dropped; others are the used and reserved profiles."""
     dropped: Counter = Counter()
     documents = []
-    for row in sorted(rows, key=lambda r: _rank(seed, r["id"])):
+    for row in sorted(rows, key=lambda r: order_key(seed, r["id"])):
         done = preprocess_text(source_text(row))
         if residual_identifiers(done.text):
             dropped["identifier"] += 1

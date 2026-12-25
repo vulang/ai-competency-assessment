@@ -25,6 +25,17 @@ Before the 3,000 profiles, the labeller labels 120 development CVs, 40 per job f
 
 If it fails, labelling stops, and the prompt is not tuned on these CVs.
 
+**Result (2026-12-25): passed.**
+
+| 120 development CVs | Claude Haiku 5.5 | Tier 0 |
+|---|---|---|
+| QWK | 0.73 | 0.59 |
+| Macro-F1 (5 groups) | 0.80 | 0.61 |
+| Evidence missed outside data and AI jobs | 5% | 39% |
+
+The 3,000 profiles were then labelled. Every reply was valid, and check and labels cost $8.76 together. By job family, 79% of the data and AI profiles,
+32% of the other software profiles and 38% of the business and design profiles have a level above 0 in some group.
+
 ## Training
 
 XLM-R base with CORAL heads, first on the silver labels, then on the gold labels of each training fold. The gold step, the five folds and the five seeds are

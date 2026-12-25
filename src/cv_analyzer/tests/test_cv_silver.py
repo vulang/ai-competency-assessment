@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from cv_analyzer.research import silver, tier3
+from cv_analyzer.research import public_resumes, silver, tier3
 from cv_analyzer.research.dataset import GROUPS
 from cv_analyzer.research.eval.data import DevSet
 
@@ -25,6 +25,13 @@ def test_prepare_drops_copies_and_shared_sentences():
     assert dropped == {"near-duplicate of a kept profile": 1, "sentence shared with a used or reserved profile": 1}
     assert documents[0]["sections"] and documents[0]["preprocessing_version"]
     assert silver.prepare(rows[::-1], others, 1, LIMITS)[0] == documents
+
+
+def test_the_order_does_not_follow_the_draw():
+    candidates = [{"id": f"p{i}", "Primary Keyword": "QA", "_ai_mention": i < 100} for i in range(5000)]
+    drawn, _ = public_resumes.sample(candidates, {"QA": 100}, 61, 0.7)
+    drawn.sort(key=lambda r: silver.order_key(61, r["id"]))
+    assert 0.5 <= np.mean([r["_ai_mention"] for r in drawn[:50]]) <= 0.9
 
 
 def outcome(identifier, levels, valid=True):
