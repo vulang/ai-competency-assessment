@@ -1,0 +1,111 @@
+<div class="candidate-ui home">
+  <h1>Welcome, {{ userName }}</h1>
+
+  <section class="ui-panel standard" aria-labelledby="standard-title">
+    <h2 id="standard-title">{{ standardTest?.title || 'Standard test' }}</h2>
+
+    <!-- Live regions stay in the page so that screen readers read their text when it changes. -->
+    <p aria-live="polite">{{ testsState === 'loading' ? 'Loading the standard test…' : '' }}</p>
+
+    <ng-container *ngIf="testsState === 'failed'" [ngTemplateOutlet]="testsFailed"></ng-container>
+
+    <p class="muted" *ngIf="testsState === 'ready' && !standardTest">
+      The standard test has not been published yet. Please check back later.
+    </p>
+
+    <ng-container *ngIf="testsState === 'ready' && standardTest">
+      <dl class="facts">
+        <div><dt>Time</dt><dd>{{ standardTest.durationMinutes }} minutes</dd></div>
+        <div><dt>Questions</dt><dd>{{ standardTest.questionCount }}</dd></div>
+        <div><dt>Pass mark</dt><dd>{{ standardTest.passScore }} points</dd></div>
+      </dl>
+      <h3>Before you start</h3>
+      <ul class="notes">
+        <li>The clock starts when you select Start and keeps running if you close the page.</li>
+        <li>You can skip questions, flag them and come back to them before you submit.</li>
+        <li>Your answers are saved in this browser until you submit. Use the same device to finish.</li>
+        <li>Keep the test page open. Starting again from here creates a new attempt.</li>
+        <li>The test is not submitted for you. Submit it yourself before the time runs out.</li>
+      </ul>
+      <button type="button" class="ui-btn ui-btn--primary start-button" [attr.aria-disabled]="starting !== null"
+        (click)="startStandardTest()">
+        {{ starting === 'standard' ? 'Starting…' : 'Start standard test' }}
+      </button>
+    </ng-container>
+    <ng-container *ngTemplateOutlet="startFailed; context: { $implicit: 'standard' }"></ng-container>
+  </section>
+
+  <div class="secondary">
+    <section aria-labelledby="history-title">
+      <h2 id="history-title">Your past results</h2>
+      <p aria-live="polite">{{ historyState === 'loading' ? 'Loading your results…' : '' }}</p>
+      <div class="ui-notice ui-notice--danger" role="alert" *ngIf="historyState === 'failed'">
+        <p>We could not load your past results.</p>
+        <button type="button" class="ui-btn" (click)="loadPastTests()">Try again</button>
+      </div>
+      <p class="muted" *ngIf="historyState === 'ready' && !pastTests.length">You have not completed any assessments yet.</p>
+      <ul class="rows" *ngIf="historyState === 'ready' && pastTests.length">
+        <li *ngFor="let test of pastTests">
+          <div>
+            <h3>{{ test.examTitle }}</h3>
+            <p class="muted">{{ test.endTime | date:'medium' }}</p>
+            <p>
+              <strong>{{ test.totalScore >= test.passScore ? 'Passed' : 'Did not pass' }}</strong>
+              with {{ test.totalScore }} points. Pass mark: {{ test.passScore }}.
+            </p>
+          </div>
+          <a class="ui-btn" [routerLink]="['/candidate/results', test.sessionId]"
+            [attr.aria-label]="'View results for ' + test.examTitle + ', ' + (test.endTime | date:'medium')">View results</a>
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="more-title">
+      <h2 id="more-title">Other assessments and tools</h2>
+      <p *ngIf="testsState === 'loading'">Loading other assessments…</p>
+      <p class="muted" *ngIf="testsState === 'ready' && !otherTests.length && !adaptiveTesting">No other assessments are available.</p>
+      <ul class="rows">
+        <li *ngFor="let test of otherTests">
+          <div>
+            <h3>{{ test.title }}</h3>
+            <p class="muted">{{ test.durationMinutes }} minutes, {{ test.questionCount }} questions, pass mark {{ test.passScore }}</p>
+            <ng-container *ngTemplateOutlet="startFailed; context: { $implicit: test.id }"></ng-container>
+          </div>
+          <button type="button" class="ui-btn" [attr.aria-disabled]="starting !== null"
+            [attr.aria-label]="'Start ' + test.title" (click)="startTest(test.id)">
+            {{ starting === test.id ? 'Starting…' : 'Start' }}
+          </button>
+        </li>
+        <li *ngIf="adaptiveTesting">
+          <div>
+            <h3>Adaptive test</h3>
+            <ng-container *ngTemplateOutlet="startFailed; context: { $implicit: 'adaptive' }"></ng-container>
+          </div>
+          <button type="button" class="ui-btn" [attr.aria-disabled]="starting !== null"
+            aria-label="Start adaptive test" (click)="startAdaptiveTest()">
+            {{ starting === 'adaptive' ? 'Starting…' : 'Start' }}
+          </button>
+        </li>
+        <li>
+          <h3>My CV</h3>
+          <a class="ui-btn" routerLink="/candidate/cv" aria-label="Open My CV">Open</a>
+        </li>
+        <li>
+          <h3>CV and test compared</h3>
+          <a class="ui-btn" routerLink="/candidate/integration" aria-label="Open CV and test compared">Open</a>
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<ng-template #testsFailed>
+  <div class="ui-notice ui-notice--danger" role="alert">
+    <p>We could not load the available tests.</p>
+    <button type="button" class="ui-btn" (click)="loadAvailableTests()">Try again</button>
+  </div>
+</ng-template>
+
+<ng-template #startFailed let-target>
+  <p class="start-error" role="alert" *ngIf="startError?.target === target">{{ startError?.message }}</p>
+</ng-template>

@@ -1,89 +1,163 @@
-<div class="runner-container" *ngIf="session && !isLoading">
-  <div class="runner-header">
-    <h2>{{ session.exam.title }}</h2>
-    <div class="progress-indicator">
-      Question {{ currentIndex + 1 }} of {{ session.questions.length }}
+<div class="candidate-ui runner" *ngIf="session">
+  <header class="topbar">
+    <h1 class="topbar-title">{{ session.exam.title }}</h1>
+    <p class="topbar-stat">
+      <span class="stat-label">Answered</span>
+      <span class="stat-value">{{ summary.answered.length }} of {{ questions.length }}</span>
+    </p>
+    <div class="topbar-stat timer" role="timer" [attr.data-state]="timerState">
+      <span class="stat-label">{{ timerLabels[timerState] }}</span>
+      <span class="stat-value">{{ formatTime(secondsLeft) }}</span>
     </div>
+  </header>
+  <p class="visually-hidden" aria-live="polite">{{ timerAnnouncements[timerState] }}</p>
+  <p class="visually-hidden" aria-live="polite">{{ viewAnnouncement }}</p>
+
+  <div class="ui-notice ui-notice--danger" *ngIf="timerState === 'expired' && submitError !== 'already-submitted'">
+    <p><strong>Time is up.</strong> Your assessment has not been submitted. Review your answers and submit it now.</p>
+    <button type="button" class="ui-btn" *ngIf="view === 'question'" (click)="openReview()">Review and submit</button>
+  </div>
+  <div class="ui-notice ui-notice--warning" role="alert" *ngIf="!draftSaved">
+    <p>Your browser could not save your answers on this device. Do not reload or close this page before you submit.</p>
   </div>
 
-  <div class="question-container" *ngIf="currentQuestion">
-    <div class="question-content">
-      <h3>Question {{ currentIndex + 1 }}</h3>
-      <p class="question-text">{{ currentQuestion.content }}</p>
-
-      <!-- Render different inputs based on question type -->
-      <div class="answer-section">
-        <ng-container [ngSwitch]="currentQuestion.type">
-
-          <!-- Multiple Choice Single Answer -->
-          <div *ngSwitchCase="'mcq_single'" class="options-list">
-            <label *ngFor="let opt of currentQuestion.metadata?.options" class="option-label"
-              [class.selected]="responses[currentQuestion.id] === opt">
-              <input type="radio" [name]="'q_' + currentQuestion.id" [value]="opt"
-                [(ngModel)]="responses[currentQuestion.id]">
-              <span class="option-text">{{ opt }}</span>
-            </label>
-          </div>
-
-          <!-- Multiple Choice Multiple Answers -->
-          <div *ngSwitchCase="'mcq_multi'" class="options-list">
-            <label *ngFor="let opt of currentQuestion.metadata?.options" class="option-label"
-              [class.selected]="isMultiSelected(currentQuestion.id, opt)">
-              <input type="checkbox" [value]="opt" (change)="toggleMultiSelection(currentQuestion.id, opt)"
-                [checked]="isMultiSelected(currentQuestion.id, opt)">
-              <span class="option-text">{{ opt }}</span>
-            </label>
-          </div>
-
-          <!-- True/False -->
-          <div *ngSwitchCase="'tf'" class="options-list">
-            <label class="option-label" [class.selected]="responses[currentQuestion.id] === 'True'">
-              <input type="radio" [name]="'q_' + currentQuestion.id" value="True"
-                [(ngModel)]="responses[currentQuestion.id]">
-              <span class="option-text">True</span>
-            </label>
-            <label class="option-label" [class.selected]="responses[currentQuestion.id] === 'False'">
-              <input type="radio" [name]="'q_' + currentQuestion.id" value="False"
-                [(ngModel)]="responses[currentQuestion.id]">
-              <span class="option-text">False</span>
-            </label>
-          </div>
-
-          <!-- Scenario -->
-          <div *ngSwitchCase="'scenario'" class="text-answer">
-            <textarea [(ngModel)]="responses[currentQuestion.id]" rows="10" class="form-control"
-              placeholder="Provide your detailed scenario response here..."></textarea>
-          </div>
-
-          <!-- Short Answer / Essay -->
-          <div *ngSwitchDefault class="text-answer">
-            <textarea [(ngModel)]="responses[currentQuestion.id]" rows="6" class="form-control"
-              placeholder="Type your answer here..."></textarea>
-          </div>
-
-        </ng-container>
+  <div class="workspace" *ngIf="view === 'question'">
+    <section class="question-panel" *ngFor="let question of currentQuestion ? [currentQuestion] : []">
+      <div class="question-header">
+        <h2 #viewHeading tabindex="-1">Question {{ attempt.currentIndex + 1 }} of {{ questions.length }}</h2>
+        <button type="button" class="ui-btn flag-button" [attr.aria-pressed]="isFlagged(question.id)"
+          (click)="toggleFlag(question.id)">
+          <ng-container *ngTemplateOutlet="flagIcon"></ng-container>
+          Flag for review
+        </button>
       </div>
+
+      <fieldset *ngIf="answerKind(question.type) !== 'text'; else textAnswer">
+        <legend>
+          <span class="question-text">{{ question.content }}</span>
+          <span class="question-hint">
+            {{ answerKind(question.type) === 'multi' ? 'Select all that apply' : 'Select one answer' }}
+          </span>
+        </legend>
+        <label class="option" *ngFor="let option of answerOptions(question)"
+          [class.selected]="isSelected(question.id, option)">
+          <input *ngIf="answerKind(question.type) === 'single'" type="radio" [name]="'question-' + question.id"
+            [checked]="isSelected(question.id, option)" (change)="setAnswer(question.id, option)">
+          <input *ngIf="answerKind(question.type) === 'multi'" type="checkbox"
+            [checked]="isSelected(question.id, option)" (change)="toggleOption(question.id, option)">
+          <span>{{ option }}</span>
+        </label>
+      </fieldset>
+
+      <ng-template #textAnswer>
+        <label class="question-text" for="answer-text">{{ question.content }}</label>
+        <textarea #answerBox id="answer-text" [rows]="question.type === 'scenario' ? 10 : 6"
+          [value]="attempt.answers[question.id]" (input)="setAnswer(question.id, answerBox.value)"></textarea>
+      </ng-template>
+
+      <div class="question-actions">
+        <button type="button" class="ui-btn" *ngIf="attempt.currentIndex > 0" (click)="goTo(attempt.currentIndex - 1)">
+          Previous
+        </button>
+        <button type="button" class="ui-btn ui-btn--primary" *ngIf="attempt.currentIndex < questions.length - 1"
+          (click)="goTo(attempt.currentIndex + 1)">
+          Next
+        </button>
+        <button type="button" class="ui-btn ui-btn--primary" *ngIf="attempt.currentIndex === questions.length - 1"
+          (click)="openReview()">
+          Review answers
+        </button>
+      </div>
+    </section>
+
+    <nav class="navigator" aria-label="Questions">
+      <button type="button" class="ui-btn navigator-toggle" [attr.aria-expanded]="navigatorOpen"
+        aria-controls="navigator-body" (click)="navigatorOpen = !navigatorOpen">
+        All questions
+        <span class="chevron" aria-hidden="true"></span>
+      </button>
+      <div id="navigator-body" class="navigator-body" [class.open]="navigatorOpen">
+        <h2 class="navigator-title">All questions</h2>
+        <div class="cells">
+          <ng-container *ngFor="let question of questions; let i = index">
+            <ng-container *ngTemplateOutlet="cell; context: { $implicit: i, current: i === attempt.currentIndex }">
+            </ng-container>
+          </ng-container>
+        </div>
+        <ul class="key">
+          <li><span class="swatch swatch--current"></span>Current</li>
+          <li><span class="swatch swatch--answered"><ng-container *ngTemplateOutlet="checkIcon"></ng-container></span>Answered</li>
+          <li><span class="swatch"></span>Not answered</li>
+          <li><span class="swatch swatch--flagged"><ng-container *ngTemplateOutlet="flagIcon"></ng-container></span>Flagged</li>
+        </ul>
+        <button type="button" class="ui-btn navigator-review" (click)="openReview()">Review and submit</button>
+      </div>
+    </nav>
+  </div>
+
+  <section class="review" *ngIf="view === 'review'">
+    <h2 #viewHeading tabindex="-1">Review your answers</h2>
+    <p class="review-lead">Select a question to go back to it. You cannot change your answers after you submit.</p>
+
+    <ng-container *ngFor="let group of [
+      { title: 'Not answered', items: summary.unanswered, empty: 'Every question has an answer.' },
+      { title: 'Flagged for review', items: summary.flagged, empty: 'No flagged questions.' },
+      { title: 'Answered', items: summary.answered, empty: 'No answers yet.' }
+    ]">
+      <section class="review-group">
+        <h3>{{ group.title }} <span class="review-count">{{ group.items.length }}</span></h3>
+        <div class="cells" *ngIf="group.items.length; else emptyGroup">
+          <ng-container *ngFor="let i of group.items">
+            <ng-container *ngTemplateOutlet="cell; context: { $implicit: i, current: false }"></ng-container>
+          </ng-container>
+        </div>
+        <ng-template #emptyGroup><p class="review-empty">{{ group.empty }}</p></ng-template>
+      </section>
+    </ng-container>
+
+    <div class="ui-notice ui-notice--danger" role="alert" *ngIf="submitError === 'failed'">
+      <p><strong>Your assessment was not submitted.</strong> Your answers are still here. Check your connection and try again.</p>
+    </div>
+    <div class="ui-notice ui-notice--warning" role="alert" *ngIf="submitError === 'already-submitted'">
+      <p>This assessment has already been submitted.</p>
+      <a class="ui-btn" [routerLink]="['/candidate/results', sessionId]">View results</a>
+    </div>
+
+    <div class="question-actions" *ngIf="submitError !== 'already-submitted'">
+      <button type="button" class="ui-btn" [disabled]="isSubmitting" (click)="goTo(attempt.currentIndex)">
+        Back to question {{ attempt.currentIndex + 1 }}
+      </button>
+      <button type="button" class="ui-btn ui-btn--primary" [attr.aria-disabled]="isSubmitting" (click)="submitTest()">
+        {{ isSubmitting ? 'Submitting…' : submitError ? 'Try again' : 'Submit assessment' }}
+      </button>
+    </div>
+  </section>
+</div>
+
+<div class="candidate-ui ui-status" *ngIf="!session">
+  <p aria-live="polite">{{ loadFailed ? '' : 'Loading assessment…' }}</p>
+  <div role="alert" *ngIf="loadFailed">
+    <h1>We could not load this assessment</h1>
+    <p>Check your connection and try again. If this keeps happening, the assessment may not be available to your account.</p>
+    <div class="ui-status-actions">
+      <button type="button" class="ui-btn ui-btn--primary" (click)="loadSession()">Try again</button>
+      <a class="ui-btn" routerLink="/candidate/home">Back to home</a>
     </div>
   </div>
-
-  <div class="runner-footer">
-    <button class="btn btn-secondary" (click)="previousQuestion()" [disabled]="currentIndex === 0">
-      Previous
-    </button>
-
-    <button class="btn btn-primary" (click)="nextQuestion()" *ngIf="currentIndex < session.questions.length - 1">
-      Next
-    </button>
-
-    <button class="btn btn-success" (click)="submitTest()" *ngIf="currentIndex === session.questions.length - 1"
-      [disabled]="isSubmitting">
-      <span *ngIf="isSubmitting" class="spinner"></span>
-      Submit Assessment
-    </button>
-  </div>
 </div>
 
-<div class="loading-state full-height" *ngIf="isLoading">
-  <div class="spinner-large"></div>
-  <p>Loading assessment...</p>
-</div>
+<ng-template #cell let-index let-current="current">
+  <button type="button" class="cell" [class.answered]="isAnsweredAt(index)" [class.current]="current" [disabled]="isLocked"
+    [attr.aria-current]="current ? 'step' : null" [attr.aria-label]="questionLabel(index)" (click)="goTo(index)">
+    {{ index + 1 }}
+    <span class="cell-check" *ngIf="isAnsweredAt(index)"><ng-container *ngTemplateOutlet="checkIcon"></ng-container></span>
+    <span class="cell-flag" *ngIf="isFlagged(questions[index].id)"><ng-container *ngTemplateOutlet="flagIcon"></ng-container></span>
+  </button>
+</ng-template>
+
+<ng-template #flagIcon>
+  <svg class="icon icon-flag" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5v-13h9l-2.5 4 2.5 4h-9" /></svg>
+</ng-template>
+<ng-template #checkIcon>
+  <svg class="icon icon-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5" /></svg>
+</ng-template>
