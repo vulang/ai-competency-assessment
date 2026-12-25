@@ -59,9 +59,12 @@
 
 .groups {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
   align-items: center;
   gap: 2rem;
+
+  &:has(figure) {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
 }
 
 table {
@@ -216,7 +219,7 @@ summary {
 }
 
 @media (max-width: 991.98px) {
-  .groups {
+  .groups:has(figure) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

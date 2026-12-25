@@ -2,6 +2,7 @@ import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@an
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   Attempt, CandidateQuestion, CandidateSession, answerKind, answerOptions, buildSubmitPayload, clearDraft,
@@ -44,6 +45,7 @@ export class TestRunnerComponent implements OnInit, OnDestroy {
 
   @ViewChild('viewHeading') private viewHeading?: ElementRef<HTMLElement>;
   private timer?: ReturnType<typeof setInterval>;
+  private loading?: Subscription;
 
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -55,19 +57,20 @@ export class TestRunnerComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.loading?.unsubscribe();
     clearInterval(this.timer);
   }
 
   loadSession() {
     this.loadFailed = false;
-    this.http.get<CandidateSession>(`${environment.apiUrl}/api/candidate/tests/sessions/${this.sessionId}`)
+    this.loading = this.http.get<CandidateSession>(`${environment.apiUrl}/api/candidate/tests/sessions/${this.sessionId}`)
       .subscribe({
         next: session => {
           this.session = session;
           this.attempt = loadDraft(localStorage, this.sessionId, session.questions);
           this.summary = summarize(session.questions, this.attempt);
-          this.updateTimer();
           this.timer = setInterval(() => this.updateTimer(), 1000);
+          this.updateTimer();
         },
         error: err => {
           console.error('Failed to load test session', err);
@@ -82,6 +85,11 @@ export class TestRunnerComponent implements OnInit, OnDestroy {
 
   get currentQuestion(): CandidateQuestion {
     return this.questions[this.attempt.currentIndex];
+  }
+
+  /** Answers can no longer change once they are being sent or the server already has them. */
+  get isLocked(): boolean {
+    return this.isSubmitting || this.submitError === 'already-submitted';
   }
 
   get timerState() {
@@ -163,6 +171,7 @@ export class TestRunnerComponent implements OnInit, OnDestroy {
 
   private updateTimer() {
     this.secondsLeft = remainingSeconds(this.session!.startTime, this.session!.exam.durationMinutes, Date.now());
+    if (this.secondsLeft === 0) clearInterval(this.timer);
   }
 
   private save() {

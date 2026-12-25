@@ -2,6 +2,7 @@ import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@an
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { Chart, RadialLinearScale, RadarController, PointElement, LineElement, Filler, Tooltip } from 'chart.js';
 import { ResultGroup, TestResult, formatAnswer, levelLabel, resultGroups } from '../../../core/tests/test-result';
@@ -31,6 +32,8 @@ export class TestResultsComponent implements OnInit, OnDestroy {
 
   @ViewChild('radarChart') private radarChartRef?: ElementRef<HTMLCanvasElement>;
   private chart?: Chart;
+  private loading?: Subscription;
+  private pendingRender?: ReturnType<typeof setTimeout>;
 
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
@@ -42,6 +45,8 @@ export class TestResultsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.loading?.unsubscribe();
+    clearTimeout(this.pendingRender);
     this.chart?.destroy();
   }
 
@@ -51,7 +56,7 @@ export class TestResultsComponent implements OnInit, OnDestroy {
       ? `${environment.apiUrl}/api/adaptivetests/${this.sessionId}/result`
       : `${environment.apiUrl}/api/candidate/tests/sessions/${this.sessionId}/result`;
 
-    this.http.get<TestResult>(endpoint)
+    this.loading = this.http.get<TestResult>(endpoint)
       .subscribe({
         next: result => {
           this.result = result;
@@ -59,7 +64,7 @@ export class TestResultsComponent implements OnInit, OnDestroy {
           this.measuredGroups = this.groups.filter(group => group.percent !== null);
           this.noPointsCount = result.responses.filter(response => response.scoreEarned === 0).length;
           // The canvas exists only after the view updates.
-          setTimeout(() => this.renderChart());
+          this.pendingRender = setTimeout(() => this.renderChart());
         },
         error: err => {
           console.error('Failed to load test results', err);
@@ -102,7 +107,8 @@ export class TestResultsComponent implements OnInit, OnDestroy {
             pointLabels: { font, color: token('--color-text-main') }
           }
         },
-        plugins: { tooltip: { callbacks: { label: context => `${context.raw}%` } } }
+        // Other candidate pages register the legend for the whole app, so it must be turned off here.
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => `${context.raw}%` } } }
       }
     });
   }

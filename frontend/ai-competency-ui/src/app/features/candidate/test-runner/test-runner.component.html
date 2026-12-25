@@ -22,7 +22,7 @@
   </div>
 
   <div class="workspace" *ngIf="view === 'question'">
-    <section class="question-panel" *ngFor="let question of [currentQuestion]">
+    <section class="question-panel" *ngFor="let question of currentQuestion ? [currentQuestion] : []">
       <div class="question-header">
         <h2 #viewHeading tabindex="-1">Question {{ attempt.currentIndex + 1 }} of {{ questions.length }}</h2>
         <button type="button" class="ui-btn flag-button" [attr.aria-pressed]="isFlagged(question.id)"
@@ -147,7 +147,7 @@
 </div>
 
 <ng-template #cell let-index let-current="current">
-  <button type="button" class="cell" [class.answered]="isAnsweredAt(index)" [class.current]="current"
+  <button type="button" class="cell" [class.answered]="isAnsweredAt(index)" [class.current]="current" [disabled]="isLocked"
     [attr.aria-current]="current ? 'step' : null" [attr.aria-label]="questionLabel(index)" (click)="goTo(index)">
     {{ index + 1 }}
     <span class="cell-check" *ngIf="isAnsweredAt(index)"><ng-container *ngTemplateOutlet="checkIcon"></ng-container></span>

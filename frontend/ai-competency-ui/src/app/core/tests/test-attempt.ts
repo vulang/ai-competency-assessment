@@ -115,7 +115,9 @@ export function saveDraft(storage: Storage, sessionId: string, attempt: Attempt)
 }
 
 export function clearDraft(storage: Storage, sessionId: string): void {
-  storage.removeItem(draftKey(sessionId));
+  try {
+    storage.removeItem(draftKey(sessionId));
+  } catch { /* A leftover draft must not stop the candidate from reaching the results. */ }
 }
 
 // ── Submit ───────────────────────────────────────────────────────────────────

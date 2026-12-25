@@ -63,7 +63,7 @@
     <section aria-labelledby="more-title">
       <h2 id="more-title">Other assessments and tools</h2>
       <p *ngIf="testsState === 'loading'">Loading other assessments…</p>
-      <p class="muted" *ngIf="testsState === 'ready' && !otherTests.length">No other assessments are available.</p>
+      <p class="muted" *ngIf="testsState === 'ready' && !otherTests.length && !adaptiveTesting">No other assessments are available.</p>
       <ul class="rows">
         <li *ngFor="let test of otherTests">
           <div>

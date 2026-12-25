@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createEnvironmentInjector, runInInjectionContext, Injector } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import {
   CandidateQuestion, answerKind, answerOptions, buildSubmitPayload, clearDraft, formatTime, loadDraft,
   remainingSeconds, saveDraft, summarize, timerState
@@ -76,6 +76,8 @@ test('drafts are kept per session and ignore damaged or unrelated data', () => {
   }
   storage.setItem = () => { throw new Error('QuotaExceededError'); };
   assert.equal(saveDraft(storage, 's1', attempt), false);
+  storage.removeItem = () => { throw new Error('SecurityError'); };
+  assert.doesNotThrow(() => clearDraft(storage, 's1'));
 });
 
 test('a failed submit keeps the attempt, a retry succeeds and clears the draft', t => {
@@ -84,7 +86,8 @@ test('a failed submit keeps the attempt, a retry succeeds and clears the draft',
   const storage = fakeStorage();
   (globalThis as { localStorage?: Storage }).localStorage = storage;
   const posts: unknown[] = [];
-  const replies = [throwError(() => ({ status: 500 })), throwError(() => ({ status: 409 })), of({})];
+  const replies = [throwError(() => ({ status: 500 })), throwError(() => ({ status: 409 })),
+    throwError(() => ({ status: 400, error: 'Session already completed.' })), throwError(() => ({ status: 400, error: 'Other' })), of({})];
   const destinations: unknown[] = [];
   const session = { sessionId: 's1', exam: { id: 1, title: 'x', durationMinutes: 60 }, startTime: new Date().toISOString(), questions: QUESTIONS };
   const injector = createEnvironmentInjector([
@@ -105,11 +108,17 @@ test('a failed submit keeps the attempt, a retry succeeds and clears the draft',
 
     component.submitTest();
     assert.equal(component.submitError, 'already-submitted');
+    assert.equal(component.isLocked, true);
+    component.submitTest();
+    assert.equal(component.submitError, 'already-submitted');
+    component.submitTest();
+    assert.equal(component.submitError, 'failed');
+    assert.equal(component.isLocked, false);
     assert.deepEqual(destinations, []);
 
     component.setAnswer(11, 'A');
     component.submitTest();
-    assert.deepEqual(posts[2], posts[0]);
+    assert.deepEqual(posts[4], posts[0]);
     assert.equal(storage.getItem('test-draft:s1'), null);
     assert.deepEqual(destinations, [['/candidate/results', 's1']]);
     component.ngOnDestroy();
@@ -117,4 +126,21 @@ test('a failed submit keeps the attempt, a retry succeeds and clears the draft',
     injector.destroy();
     delete (globalThis as { localStorage?: Storage }).localStorage;
   }
+});
+
+test('leaving before the session loads starts no timer', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const pending = new Subject<unknown>();
+  const injector = createEnvironmentInjector([
+    { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map([['sessionId', 's1']]) } } },
+    { provide: Router, useValue: {} },
+    { provide: HttpClient, useValue: { get: () => pending } }
+  ], Injector.NULL as any);
+  try {
+    const component = runInInjectionContext(injector, () => new TestRunnerComponent());
+    component.ngOnInit();
+    component.ngOnDestroy();
+    assert.equal(pending.observed, false);
+    assert.equal(component.session, null);
+  } finally { injector.destroy(); }
 });

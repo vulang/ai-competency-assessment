@@ -284,6 +284,11 @@ textarea {
     font-weight: 600;
   }
 
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
   &.current {
     background: var(--color-primary);
     border-color: var(--color-primary);
