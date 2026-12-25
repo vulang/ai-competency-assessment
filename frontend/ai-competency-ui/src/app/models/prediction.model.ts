@@ -95,6 +95,7 @@ export interface Percentiles {
 }
 
 export interface PredictionSummary {
+  preprocessing: { processed: number; failed: number; failureRate: number | null; errors: Record<string, number> };
   total: number;
   byStatus: Record<string, number>;
   byTier: Record<string, number>;

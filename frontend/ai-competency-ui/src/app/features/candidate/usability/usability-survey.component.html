@@ -1,0 +1,44 @@
+<div class="candidate-ui survey" [attr.lang]="language()">
+  <a routerLink="/candidate/home">← {{ t().back }}</a>
+  <div class="header">
+    <h1>{{ t().title }}</h1>
+    <div class="languages" role="group" aria-label="Language">
+      <button type="button" class="ui-btn" [attr.aria-pressed]="language() === 'vi'" (click)="language.set('vi')">Tiếng Việt</button>
+      <button type="button" class="ui-btn" [attr.aria-pressed]="language() === 'en'" (click)="language.set('en')">English</button>
+    </div>
+  </div>
+  <p>{{ t().lead }}</p>
+  <p class="muted">{{ t().privacy }}</p>
+
+  <p class="ui-panel" *ngIf="eligible() === false">{{ t().notEligible }}</p>
+
+  <form class="ui-panel" *ngIf="eligible()" (submit)="$event.preventDefault(); save()">
+    <p class="muted">{{ t().scale }}</p>
+    <fieldset *ngFor="let item of t().items; let i = index" [class.unanswered]="showMissing() && answers()[i] === null">
+      <legend>{{ i + 1 }}. {{ item }}</legend>
+      <div class="scale">
+        <span class="end" aria-hidden="true">{{ t().low }}</span>
+        <label *ngFor="let point of points">
+          <input type="radio" [name]="'item-' + i" [value]="point" [checked]="answers()[i] === point" (change)="answer(i, point)"
+            [attr.aria-label]="point === 1 ? '1, ' + t().low : point === 5 ? '5, ' + t().high : point">
+          <span aria-hidden="true">{{ point }}</span>
+        </label>
+        <span class="end" aria-hidden="true">{{ t().high }}</span>
+      </div>
+    </fieldset>
+
+    <label class="comment" for="comment">{{ t().comment }}</label>
+    <p class="muted" id="comment-help">{{ t().commentHelp }}</p>
+    <textarea id="comment" rows="4" maxlength="2000" aria-describedby="comment-help" [value]="comment()"
+      (input)="comment.set($any($event.target).value)"></textarea>
+
+    <p class="problem" role="alert" *ngIf="showMissing() && missing().length">{{ t().missing }} {{ missing().join(', ') }}</p>
+    <div class="actions">
+      <button type="submit" class="ui-btn ui-btn--primary" [attr.aria-disabled]="busy()">{{ answered() ? t().update : t().save }}</button>
+      <button type="button" class="ui-btn" *ngIf="answered()" [attr.aria-disabled]="busy()" (click)="remove()">{{ t().remove }}</button>
+    </div>
+  </form>
+
+  <p aria-live="polite">{{ notice() === 'saved' || notice() === 'removed' ? t()[notice()!] : '' }}</p>
+  <div class="ui-notice ui-notice--danger" role="alert" *ngIf="notice() === 'failed' || notice() === 'loadFailed'">{{ t()[notice()!] }}</div>
+</div>

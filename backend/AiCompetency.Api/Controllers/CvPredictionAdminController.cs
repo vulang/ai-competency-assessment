@@ -88,7 +88,7 @@ public sealed class CvPredictionAdminController(ApplicationDbContext app, VaultD
         return Accepted($"/api/admin/cv/predictions/{prediction.Id}", new { prediction.Id, prediction.Status });
     }
 
-    /// <summary>Operating figures (thesis §3.11): latency percentiles, fallback, abstention and LLM cost.</summary>
+    /// <summary>Operating figures (thesis §3.11): CVs that could not be read, latency percentiles, fallback, abstention and LLM cost.</summary>
     [HttpGet("predictions/summary")]
     public async Task<IActionResult> Summary(CancellationToken token)
     {
@@ -96,11 +96,19 @@ public sealed class CvPredictionAdminController(ApplicationDbContext app, VaultD
         {
             p.Status, p.TierUsed, p.FallbackReason, p.Fallback, p.NeedsReview, p.LatencyMs, p.LlmCost, p.RequestedAt, p.CompletedAt
         }).ToListAsync(token);
+        var processed = await app.CvDocuments.AsNoTracking().Where(d => d.Status != CvStatus.Pending && d.Status != CvStatus.Processing)
+            .GroupBy(d => new { d.Status, d.ErrorCode }).Select(g => new { g.Key.Status, g.Key.ErrorCode, Count = g.Count() }).ToListAsync(token);
+        var (cvs, failed) = (processed.Sum(d => d.Count), processed.Where(d => d.Status == CvStatus.Failed).ToList());
         var done = rows.Where(r => r.Status == CvPredictionStatus.Done).ToList();
         var latency = done.Select(r => (double)r.LatencyMs!.Value).ToList();
         var total = done.Select(r => (r.CompletedAt!.Value - r.RequestedAt).TotalMilliseconds).ToList();
         return Ok(new
         {
+            Preprocessing = new
+            {
+                Processed = cvs, Failed = failed.Sum(d => d.Count), FailureRate = cvs == 0 ? (double?)null : (double)failed.Sum(d => d.Count) / cvs,
+                Errors = failed.GroupBy(d => d.ErrorCode ?? "unknown").ToDictionary(g => g.Key, g => g.Sum(d => d.Count))
+            },
             Total = rows.Count,
             ByStatus = rows.GroupBy(r => r.Status).ToDictionary(g => g.Key, g => g.Count()),
             ByTier = done.GroupBy(r => r.TierUsed!).ToDictionary(g => g.Key, g => g.Count()),

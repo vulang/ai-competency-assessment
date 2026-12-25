@@ -4117,6 +4117,59 @@ namespace AiCompetency.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AiCompetency.Api.Models.UsabilityResponse", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)")
+                        .HasColumnName("user_id");
+
+                    b.Property<int[]>("Answers")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("answers");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comment");
+
+                    b.Property<string>("InstrumentVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("instrument_version");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("language");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<bool>("UsedCv")
+                        .HasColumnType("boolean")
+                        .HasColumnName("used_cv");
+
+                    b.Property<bool>("UsedTest")
+                        .HasColumnType("boolean")
+                        .HasColumnName("used_test");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("usability_responses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_usability_responses_answers", "cardinality(answers) = 10 AND 1 <= ALL (answers) AND 5 >= ALL (answers)");
+
+                            t.HasCheckConstraint("ck_usability_responses_language", "language IN ('vi','en')");
+
+                            t.HasCheckConstraint("ck_usability_responses_used", "used_cv OR used_test");
+                        });
+                });
+
             modelBuilder.Entity("AiCompetency.Api.Models.UserSkillMastery", b =>
                 {
                     b.Property<string>("UserId")
@@ -4794,6 +4847,15 @@ namespace AiCompetency.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("AiCompetency.Api.Models.UsabilityResponse", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithOne()
+                        .HasForeignKey("AiCompetency.Api.Models.UsabilityResponse", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
