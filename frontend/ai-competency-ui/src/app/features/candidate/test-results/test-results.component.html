@@ -1,0 +1,85 @@
+<div class="candidate-ui results" *ngIf="result">
+  <a class="back-link" routerLink="/candidate/home">Back to home</a>
+  <h1>{{ result.examTitle }} results</h1>
+
+  <section class="ui-panel overview" [class.passed]="result.passed" aria-labelledby="overview-title">
+    <h2 id="overview-title">{{ result.passed ? 'Passed' : 'Did not pass' }}</h2>
+    <dl class="facts">
+      <div><dt>Your score</dt><dd>{{ result.totalScore | number:'1.0-2' }}</dd></div>
+      <div><dt>Pass mark</dt><dd>{{ result.passScore | number:'1.0-2' }}</dd></div>
+      <div><dt>Completed</dt><dd>{{ result.endTime | date:'medium' }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="ui-panel" aria-labelledby="groups-title">
+    <h2 id="groups-title">Results by competency group</h2>
+    <div class="groups">
+      <table>
+        <thead>
+          <tr><th scope="col">Group</th><th scope="col">Score</th><th scope="col" *ngIf="result.groupScores?.length">Level</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let group of groups" [class.not-measured]="group.percent === null">
+            <th scope="row">{{ group.groupName }}</th>
+            <td *ngIf="group.percent !== null">
+              <strong>{{ group.percent | number:'1.0-0' }}%</strong>
+              <span class="raw-score">{{ group.rawScore }} / {{ group.maxScore }}</span>
+            </td>
+            <td *ngIf="group.percent === null" [attr.colspan]="result.groupScores?.length ? 2 : 1">Not measured</td>
+            <td *ngIf="result.groupScores?.length && group.percent !== null">{{ levelLabel(group) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <figure *ngIf="measuredGroups.length >= 3">
+        <div class="chart">
+          <canvas #radarChart role="img" aria-label="Radar chart of the measured group percentages. The table has the same values."></canvas>
+        </div>
+        <figcaption *ngIf="measuredGroups.length < groups.length">Groups that were not measured are left out of the chart.</figcaption>
+      </figure>
+    </div>
+    <p class="note" *ngIf="result.groupScores?.length">
+      Levels follow a pre-defined, expert-approved rule. “Pending” means too few questions measured the group to assign
+      a level. “Not measured” means this test had no scored questions for the group. It does not mean a score of 0%.
+    </p>
+  </section>
+
+  <section class="ui-panel" aria-labelledby="questions-title">
+    <h2 id="questions-title">Question details</h2>
+    <label class="filter" *ngIf="noPointsCount">
+      <input type="checkbox" [checked]="onlyNoPoints" (change)="onlyNoPoints = !onlyNoPoints">
+      Show only questions with no points ({{ noPointsCount }} of {{ result.responses.length }})
+    </label>
+    <ng-container *ngFor="let response of result.responses; let i = index">
+      <details *ngIf="!onlyNoPoints || response.scoreEarned === 0">
+        <summary>
+          <span class="question-number">Question {{ i + 1 }}</span>
+          <span class="question-preview">{{ response.content }}</span>
+          <span class="points" [class.no-points]="response.scoreEarned === 0">
+            {{ response.scoreEarned | number:'1.0-2' }} {{ response.scoreEarned === 1 ? 'point' : 'points' }}
+          </span>
+        </summary>
+        <div class="question-body">
+          <p class="question-content">{{ response.content }}</p>
+          <h3>Your answer</h3>
+          <p>{{ formatAnswer(response.finalAnswer) }}</p>
+          <ng-container *ngIf="response.aiFeedback">
+            <h3>AI feedback</h3>
+            <p>{{ response.aiFeedback }}</p>
+          </ng-container>
+        </div>
+      </details>
+    </ng-container>
+  </section>
+</div>
+
+<div class="candidate-ui ui-status" *ngIf="!result">
+  <p aria-live="polite">{{ loadFailed ? '' : 'Loading results…' }}</p>
+  <div role="alert" *ngIf="loadFailed">
+    <h1>We could not load these results</h1>
+    <p>Check your connection and try again. Results are available only after the test is submitted.</p>
+    <div class="ui-status-actions">
+      <button type="button" class="ui-btn ui-btn--primary" (click)="loadResults()">Try again</button>
+      <a class="ui-btn" routerLink="/candidate/home">Back to home</a>
+    </div>
+  </div>
+</div>
