@@ -1,0 +1,29 @@
+# Sources of the tables of thesis Chapter 3 and Appendix I. Run: make thesis-tables
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+agreement: data/cv-private/cvds-v2/reports/iaa
+runs:
+  tier0-1: data/cv-private/runs/20261213T121810Z-62ba118a
+  tier2: data/cv-private/runs/20261219T033956Z-3b171c94
+  tier3: data/cv-private/runs/20261216T032953Z-89a9accf
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
+  ensemble: data/cv-private/runs/20261223T013049Z-ab4c03c4
+  test: data/cv-private/runs/test-eval-cvds-v2
+  fairness: data/cv-private/runs/20261225T093313Z-fairness-8829782a
+  sensitivity_tier0: data/cv-private/runs/20261225T093313Z-sensitivity-tier0-7cf9955d
+  sensitivity_tier1: null
+  sensitivity_tier3: null
+  recommendations: null
+# name is the model's name in the test evaluation.
+appendix_i:
+  - {label: Tầng 0, run: tier0-1, model: tier0, name: tier0}
+  - {label: Tầng 1 (LR tích lũy), run: tier0-1, model: logreg-cumulative, name: logreg-cumulative}
+  - {label: Tầng 2 (XLM-R + CORAL), run: tier2, model: xlmr-coral, name: xlmr-coral}
+  - {label: Nhánh E, run: branch_e, model: hybrid-xlmr-bge-m3-sup, name: branch-e}
+  - {label: Tầng 3 (zero-shot), run: tier3, model: tier3-zero_shot, name: tier3-zero_shot}
+without_data:
+  Bảng 3.9: needs participants with a CV and a standard test; export it at /admin/integration
+  Mục 3.11, SUS: needs survey answers; export them at /admin/usability
+output: data/cv-private/thesis-tables
