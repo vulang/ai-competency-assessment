@@ -135,6 +135,7 @@ PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.sensitivity \
 ```
 
 - `--tier tier1` refits the 25 recorded folds and needs the Phase 5 run directory.
+- `--tier branch_e` refits the 25 recorded folds of the Phase 7 run and needs that run directory and a CUDA GPU.
 - `--tier tier3` needs `CV_TIER3_API_KEY`. It sends only de-identified CVs and caches the replies.
 
 ## Checks

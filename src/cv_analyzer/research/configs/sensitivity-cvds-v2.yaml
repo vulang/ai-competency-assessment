@@ -1,6 +1,7 @@
 # Proxy analysis and robustness on cvds-v2 (Phase 10). Run per tier:
 #   python -m cv_analyzer.research.sensitivity src/cv_analyzer/research/configs/sensitivity-cvds-v2.yaml --tier tier0
-# tier1 refits the 25 outer folds of the Phase 5 run; tier3 needs CV_TIER3_API_KEY and calls the LLM.
+# tier1 refits the 25 outer folds of the Phase 5 run, and branch_e those of the Phase 7 run on a CUDA GPU;
+# tier3 needs CV_TIER3_API_KEY and calls the LLM.
 # Relative paths are from the repository root.
 dataset:
   manifest: data/cv-dataset/cvds-v2/manifest.json
@@ -14,6 +15,7 @@ evaluation:
 runs:
   tier0-1: data/cv-private/runs/20261213T121810Z-62ba118a
   tier3: data/cv-private/runs/20261216T032953Z-89a9accf
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
 tier0:
   lexicon: data/dictionary/cv-lexicon-v1.yaml
 tier1:
@@ -21,6 +23,9 @@ tier1:
   model: logreg-cumulative
 tier3:
   model: tier3-zero_shot
+branch_e:
+  # Its models and settings come from the branch_e run.
+  model: hybrid-xlmr-bge-m3-sup
 variants:
   seed: 2026
   names: [mask_school, mask_institution, typos_2, typos_5, no_diacritics, flat_format, section_shuffle]
