@@ -96,15 +96,19 @@ def jaccard_matrix(texts: list[str]) -> np.ndarray:
     return np.divide(shared, union, out=np.zeros_like(shared), where=union > 0)
 
 
+def long_sentences(text: str, min_words: int) -> set[str]:
+    """The normalised sentences of at least min_words words."""
+    sentences = (splits._normalize(s).strip(" .;-•*") for s in _SENTENCE.split(text))
+    return {s for s in sentences if len(s.split()) >= min_words}
+
+
 def shared_sentences_matrix(texts: list[str], min_words: int) -> np.ndarray:
     """Number of sentences of at least min_words words that two documents share, after normalisation. A
     person who posted several profiles tends to reuse whole sentences even when the rest differs."""
     owners: dict[str, set[int]] = {}
     for r, text in enumerate(texts):
-        for sentence in _SENTENCE.split(text):
-            normalized = splits._normalize(sentence).strip(" .;-•*")
-            if len(normalized.split()) >= min_words:
-                owners.setdefault(normalized, set()).add(r)
+        for sentence in long_sentences(text, min_words):
+            owners.setdefault(sentence, set()).add(r)
     shared = np.zeros((len(texts), len(texts)))
     for members in owners.values():
         members = sorted(members)

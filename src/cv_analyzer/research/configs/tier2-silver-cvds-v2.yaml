@@ -1,0 +1,69 @@
+# Tier 2 pre-trained on silver labels, then fine-tuned on cvds-v2 (docs/tier2-silver-protocol.md). On a CUDA GPU:
+#   python -m cv_analyzer.research.tier2 src/cv_analyzer/research/configs/tier2-silver-cvds-v2.yaml
+# Continue a run that stopped: add --resume data/cv-private/runs/<run>. Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+tier0:
+  lexicon: data/dictionary/cv-lexicon-v1.yaml
+tier2:
+  silver:
+    path: data/cv-private/silver/silver.jsonl
+    # From silver.json.
+    sha256: be300af234193fabe5547ea40bce2d8772f56cb4406a758f49cc0cd797d8f3e0
+  encoders:
+    xlmr:
+      checkpoint: FacebookAI/xlm-roberta-base
+      revision: e73636d4f797dec63c3081bb6ed5c7b0bb3f2089
+      licence: MIT
+      max_length: 512
+      segment: false
+  # The values of the recorded xlmr-coral run (tier2-cvds-v2.yaml).
+  training:
+    lr: 2.0e-5
+    head_lr: 1.0e-3
+    weight_decay: 0.01
+    warmup: 0.1
+    epochs: 20
+    patience: 4
+    stop_folds: 7
+    batch_size: 8
+    max_tokens: 16384
+    max_windows: 16
+    dropout: 0.1
+    grad_clip: 1.0
+    min_support: 3
+  # Fixed in advance, not searched.
+  pretraining:
+    epochs: 6
+    patience: 2
+  variants:
+    silver-3000-gold:
+      encoder: xlmr
+      silver: 3000
+      label: XLM-R, 3.000 CV nhãn bạc + nhãn vàng
+      note: cấu hình chính, chọn trước khi chạy
+    silver-1000-gold:
+      encoder: xlmr
+      silver: 1000
+      label: XLM-R, 1.000 CV nhãn bạc + nhãn vàng
+      note: ảnh hưởng của số CV nhãn bạc
+    silver-3000:
+      encoder: xlmr
+      silver: 3000
+      gold: false
+      label: XLM-R, chỉ 3.000 CV nhãn bạc
+      note: không tinh chỉnh trên nhãn vàng
+  table_3_5: [silver-1000-gold, silver-3000-gold, silver-3000]
+output: data/cv-private/runs
+mlflow:
+  database: data/cv-private/mlflow.db
+  artifacts: data/cv-private/mlruns
+  experiment: tier2-silver

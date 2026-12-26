@@ -19,6 +19,11 @@ training stops once the loss on the stopping part has not improved for `patience
 best epoch's weights are kept. Class weights are balanced per threshold (coral) or per level
 (softmax) on the fitting part.
 
+Pre-training. A variant with `silver: N` first trains encoder and heads on the first N silver-labelled
+documents (silver.py), once per seed, with a stopping part of their own; `pretraining` overrides the
+training settings. It then fine-tunes on each fold as above, or not at all with `gold: false`. An output
+that the fold has too few examples to learn keeps what the silver labels taught it.
+
 Explanations. Integrated Gradients (Sundararajan et al., 2017) on the input embeddings: the target
 is a group's expected level, the baseline puts the padding embedding at every content token, and
 token attributions are summed per word. Attention is not used as an explanation.
@@ -48,7 +53,7 @@ import torch.nn.functional as F
 import yaml
 
 from . import baselines, tier0
-from .dataset import GROUP_NAMES_VI, GROUPS, LEVEL_NAMES
+from .dataset import GROUP_NAMES_VI, GROUPS, LEVEL_NAMES, file_sha256
 from .eval import metrics
 from .eval.data import DevSet, load_dev
 from .eval.folds import fold_sha256, folds, repeated_folds
@@ -56,7 +61,7 @@ from .tier1 import LEVELS
 
 THRESHOLDS = LEVELS - 1
 DEFAULTS = {"head": "coral", "text": "sections", "class_weights": True, "freeze_encoder": False,
-            "train_fraction": 1.0, "repeats": None}
+            "train_fraction": 1.0, "repeats": None, "silver": 0, "gold": True}
 
 
 @dataclass
@@ -162,7 +167,7 @@ class Model(torch.nn.Module):
 class Head:
     """What the seven heads learn, their class weights and their fixed outputs, from the fitting labels."""
 
-    def __init__(self, kind: str, Y: np.ndarray, min_support: int, weighted: bool):
+    def __init__(self, kind: str, Y: np.ndarray, min_support: int, weighted: bool, pretrained: "Head | None" = None):
         self.kind = kind
         n = len(Y)
         if kind == "coral":
@@ -187,6 +192,7 @@ class Head:
                             if weighted else self.learned.astype(float))
             self.lookup = np.array([[max([k for k in range(y + 1) if self.learned[g, k]] or [self.learned[g].argmax()])
                                      for y in range(LEVELS)] for g in range(len(GROUPS))])
+        self.predicted = self.learned | pretrained.predicted if pretrained else self.learned
 
     def targets(self, Y: np.ndarray) -> np.ndarray:
         """Labels as the heads learn them: softmax moves a level that is not learned to the learned level below."""
@@ -194,6 +200,7 @@ class Head:
 
     def tensors(self, device) -> "Head":
         self._learned = torch.tensor(self.learned, device=device)
+        self._predicted = torch.tensor(self.predicted, device=device)
         self._weights = torch.tensor(self.weights, dtype=torch.float32, device=device)
         if self.kind == "coral":
             self._share = torch.tensor(self.share, dtype=torch.float32, device=device)
@@ -216,17 +223,17 @@ class Head:
     def expected_level(self, logits: torch.Tensor) -> torch.Tensor:
         """A group's expected level from one document's logits (7, K), differentiable: the IG target."""
         if self.kind == "coral":
-            return torch.where(self._learned, torch.sigmoid(logits), self._share).sum(-1)
-        probabilities = torch.softmax(logits.masked_fill(~self._learned, -1e4), -1)
+            return torch.where(self._predicted, torch.sigmoid(logits), self._share).sum(-1)
+        probabilities = torch.softmax(logits.masked_fill(~self._predicted, -1e4), -1)
         return (probabilities * torch.arange(LEVELS, device=logits.device)).sum(-1)
 
     def proba(self, logits: np.ndarray) -> np.ndarray:
         if self.kind == "coral":
-            at_least = np.minimum.accumulate(np.where(self.learned, 1 / (1 + np.exp(-logits)), self.share), axis=2)
+            at_least = np.minimum.accumulate(np.where(self.predicted, 1 / (1 + np.exp(-logits)), self.share), axis=2)
             ones, zeros = np.ones((*at_least.shape[:2], 1)), np.zeros((*at_least.shape[:2], 1))
             bounds = np.concatenate([ones, at_least, zeros], axis=2)
             return bounds[..., :-1] - bounds[..., 1:]
-        z = np.where(self.learned, logits, -np.inf)
+        z = np.where(self.predicted, logits, -np.inf)
         e = np.exp(z - z.max(axis=2, keepdims=True))
         return e / e.sum(axis=2, keepdims=True)
 
@@ -410,17 +417,57 @@ def split_training(dev: DevSet, train: np.ndarray, cfg: dict, seed: int) -> tupl
     return train[fit], train[stop]
 
 
+def _release(device: torch.device) -> None:
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    elif device.type == "mps":
+        torch.mps.empty_cache()
+
+
+@dataclass
+class Pretrained:
+    state: dict
+    head: Head
+    info: dict
+
+
+def pretrain(encoder: Encoder, docs: list, labels: np.ndarray, cfg: dict, seed: int, device) -> Pretrained:
+    """Encoder and heads trained on silver labels; every document is its own group."""
+    started = time.time()
+    fit, stop = folds(labels, np.arange(len(labels)), cfg["stop_folds"], seed)[0]
+    seed_everything(seed)
+    head = Head(cfg["head"], labels[fit], cfg["min_support"], cfg["class_weights"]).tensors(device)
+    model = Model(encoder.build(), cfg["head"], cfg["dropout"]).start_at(head.prior).to(device)
+    training = fine_tune(model, head, docs, head.targets(labels), fit, stop, cfg, encoder.special[2], device, seed)
+    state = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
+    del model
+    _release(device)
+    return Pretrained(state, head, {"fit": len(fit), "stop": len(stop), **training,
+                                    "seconds": round(time.time() - started, 1)})
+
+
 def run_task(encoder: Encoder, docs: list, dev: DevSet, train: np.ndarray, test: np.ndarray, cfg: dict, seed: int,
-             device, explain_cfg: dict | None = None) -> dict:
+             device, explain_cfg: dict | None = None, pretrained: Pretrained | None = None) -> dict:
     started = time.time()
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats()
     fit, stop = split_training(dev, train, cfg, seed)
     seed_everything(seed)
-    head = Head(cfg["head"], dev.labels[fit], cfg["min_support"], cfg["class_weights"]).tensors(device)
-    model = Model(encoder.build(), cfg["head"], cfg["dropout"]).start_at(head.prior).to(device)
     pad = encoder.special[2]
-    training = fine_tune(model, head, docs, head.targets(dev.labels), fit, stop, cfg, pad, device, seed)
+    if cfg["gold"]:
+        head = Head(cfg["head"], dev.labels[fit], cfg["min_support"], cfg["class_weights"],
+                    pretrained.head if pretrained else None).tensors(device)
+    else:
+        head, fit, stop = pretrained.head, fit[:0], stop[:0]
+    model = Model(encoder.build(), cfg["head"], cfg["dropout"])
+    if pretrained:
+        model.load_state_dict(pretrained.state)
+    else:
+        model.start_at(head.prior)
+    model.to(device)
+    training = (fine_tune(model, head, docs, head.targets(dev.labels), fit, stop, cfg, pad, device, seed)
+                if cfg["gold"] else {"epochs": 0, "best_epoch": 0, "stop_loss": []})
     logits = predict_logits(model, docs, test, cfg["max_tokens"], pad, device).cpu().numpy()
     levels, confidence = head.predict(logits)
     out = {"ids": [dev.records[i]["id"] for i in test], "levels": levels.tolist(),
@@ -439,16 +486,20 @@ def run_task(encoder: Encoder, docs: list, dev: DevSet, train: np.ndarray, test:
     out["seconds"] = round(time.time() - started, 1)
     out["gpu_memory_gb"] = _gpu_memory_gb(device)
     del model
-    gc.collect()
-    if device.type == "cuda":
-        torch.cuda.empty_cache()
-    elif device.type == "mps":
-        torch.mps.empty_cache()
+    _release(device)
     return out
 
 
 def variant_config(config: dict, name: str) -> dict:
     return {**DEFAULTS, **config["tier2"]["training"], **config["tier2"]["variants"][name]}
+
+
+def load_silver(spec: dict) -> tuple[list[dict], np.ndarray]:
+    path = baselines._path(spec["path"])
+    if file_sha256(path) != spec["sha256"]:
+        raise ValueError(f"{path.name} does not match the hash in the configuration")
+    records = [json.loads(line) for line in path.open(encoding="utf-8")]
+    return records, np.array([[r["levels"][g] for g in GROUPS] for r in records], dtype=int)
 
 
 def run(config: dict, dev: DevSet, run_dir: Path, device, loader=load_encoder, log=print) -> tuple[dict, dict]:
@@ -465,6 +516,7 @@ def run(config: dict, dev: DevSet, run_dir: Path, device, loader=load_encoder, l
     models = {"tier0": {"levels": np.repeat(levels0[None], len(seeds), 0),
                         "confidence": np.repeat(confidence0[None], len(seeds), 0), "params": None}}
     encoders, training, explanations = {}, {}, []
+    silver_records, silver_labels = load_silver(t2["silver"]) if t2.get("silver") else ([], None)
     for name in t2["variants"]:
         cfg = variant_config(config, name)
         if cfg["encoder"] not in encoders:
@@ -474,16 +526,27 @@ def run(config: dict, dev: DevSet, run_dir: Path, device, loader=load_encoder, l
         repeats = cfg["repeats"] or len(seeds)
         levels = np.zeros((repeats, *dev.labels.shape), dtype=int)
         confidence = np.zeros((repeats, *dev.labels.shape))
-        tasks = []
+        tasks, pretraining = [], []
+        if cfg["silver"] > len(silver_records):
+            raise ValueError(f"{name} needs {cfg['silver']} silver documents, there are {len(silver_records)}")
+        silver_docs = document_windows(silver_records[:cfg["silver"]], encoder, cfg["text"], cfg["max_windows"])[0] \
+            if cfg["silver"] else []
         for r in range(repeats):
+            pretrained, info_path = None, run_dir / "folds" / name / f"pretraining-seed{seeds[r]}.json"
             for k, (train, test) in enumerate(splits[r]):
                 path = run_dir / "folds" / name / f"seed{seeds[r]}-fold{k}.json"
                 if path.exists():
                     out = json.loads(path.read_text(encoding="utf-8"))
                 else:
                     wanted = explain_cfg if explain_cfg and name == explain_cfg["variant"] and r == 0 else None
-                    out = run_task(encoder, docs, dev, train, test, cfg, seeds[r] * 100 + k, device, wanted)
                     path.parent.mkdir(parents=True, exist_ok=True)
+                    if cfg["silver"] and pretrained is None:
+                        pretrained = pretrain(encoder, silver_docs, silver_labels[:cfg["silver"]],
+                                              {**cfg, **t2["pretraining"]}, seeds[r], device)
+                        info_path.write_text(json.dumps(pretrained.info), encoding="utf-8")
+                        log(f"{name} seed {seeds[r]} pre-training: {pretrained.info['epochs']} epochs (best "
+                            f"{pretrained.info['best_epoch']}), {pretrained.info['seconds']:.0f} s", flush=True)
+                    out = run_task(encoder, docs, dev, train, test, cfg, seeds[r] * 100 + k, device, wanted, pretrained)
                     path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
                     log(f"{name} seed {seeds[r]} fold {k}: {out['epochs']} epochs (best {out['best_epoch']}), "
                         f"{out['seconds']:.0f} s, GPU memory {out['gpu_memory_gb']} GB", flush=True)
@@ -493,11 +556,14 @@ def run(config: dict, dev: DevSet, run_dir: Path, device, loader=load_encoder, l
                 levels[r, index], confidence[r, index] = out["levels"], out["confidence"]
                 explanations += [{"seed": seeds[r], "fold": k, **e} for e in out.get("explanations", [])]
                 tasks.append({key: out[key] for key in ("fit", "stop", "epochs", "best_epoch", "seconds")})
+            if cfg["silver"]:
+                pretraining.append(json.loads(info_path.read_text(encoding="utf-8")))
         models[name] = {"levels": levels, "confidence": confidence, "params": None}
-        training[name] = {"repeats": repeats, "windows": window_stats, "tasks": tasks}
+        training[name] = {"repeats": repeats, "windows": window_stats, "tasks": tasks, "pretraining": pretraining}
     result = {"dataset": dev.version, "manifest_sha256": dev.manifest_sha256, "documents": len(dev.records),
               "folds_sha256": fold_sha256(splits, dev.ids), **baselines.evaluate(dev, models, config),
-              "training": training, "learning_curve": learning_curve(models, dev, config)}
+              "training": training, "learning_curve": learning_curve(models, dev, config),
+              "silver": t2.get("silver")}
     return result, {"models": models, "explanations": explanations}
 
 
@@ -531,6 +597,14 @@ def details(result: dict, config: dict) -> str:
         lines.append(f"| {name} | {info['repeats']} | {info['windows']['median']:.0f} / {info['windows']['max']} | "
                      f"{info['windows']['truncated_documents']} | {_mean([t['epochs'] for t in tasks]):.1f} | "
                      f"{_mean([t['best_epoch'] for t in tasks]):.1f} | {_mean([t['seconds'] for t in tasks]) / 60:.1f} |")
+    pretrained = {name: info["pretraining"] for name, info in result["training"].items() if info["pretraining"]}
+    if pretrained:
+        lines += ["", "## Pre-training on silver labels", "",
+                  "| Variant | Silver CVs (fit / stop) | Epochs (mean) | Best epoch (mean) | Minutes per seed |",
+                  "|---|---|---|---|---|"]
+        for name, tasks in pretrained.items():
+            lines.append(f"| {name} | {tasks[0]['fit']} / {tasks[0]['stop']} | {_mean([t['epochs'] for t in tasks]):.1f} | "
+                         f"{_mean([t['best_epoch'] for t in tasks]):.1f} | {_mean([t['seconds'] for t in tasks]) / 60:.1f} |")
     curve = config["tier2"].get("learning_curve") or []
     if curve:
         lines += ["", f"## Learning curve (seed {config['evaluation']['seeds'][0]}, share of each training fold)", "",
@@ -560,6 +634,8 @@ def model_card(result: dict, config: dict, environment: dict) -> str:
                        f"{baselines._fmt(model['by_group'][g]['qwk'])} |" for g in GROUPS)
     subgroups = "\n".join(f"| {s} | {v['documents']} | {baselines._fmt(v['macro_f1_learnable'])} | {baselines._fmt(v['qwk'])} |"
                           for s, v in model["subgroups"].items())
+    silver = (f"\n- Pre-trained on {cfg['silver']} public resumes labelled by an LLM (silver labels, no human check)."
+              if cfg["silver"] else "")
     levels = " · ".join(f"{LEVEL_NAMES[k]} {baselines._fmt(v)}" for k, v in enumerate(_level_f1(model)))
     return f"""# Model card: Tier 2 `{best}` (draft for thesis Appendix G)
 
@@ -575,7 +651,7 @@ def model_card(result: dict, config: dict, environment: dict) -> str:
 ## Training data and procedure
 
 - {result['dataset']}: {result['documents']} development CVs (train + validation), de-identified public resumes,
-  most of them translated into Vietnamese; gold labels from two LLM annotators with human adjudication.
+  most of them translated into Vietnamese; gold labels from two LLM annotators with human adjudication.{silver}
 - Repeated stratified group {config['evaluation']['folds']}-fold, seeds {config['evaluation']['seeds']}; each training
   fold keeps a group-held-out stopping part. Learning rate {cfg['lr']} (heads {cfg['head_lr']}), weight decay
   {cfg['weight_decay']}, warm-up {cfg['warmup']:.0%}, batch {cfg['batch_size']} CVs, at most {cfg['epochs']} epochs,
