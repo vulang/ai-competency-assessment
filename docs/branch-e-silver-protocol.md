@@ -1,0 +1,96 @@
+# Branch E with silver evidence and Vietnamese translation: protocol
+
+Written on 2026-12-26, before any translation or training run. The Phase 7 and Phase 10 results of Branch E stay as reported.
+
+**Questions**
+
+1. Does training on copies without diacritics stop Branch E from missing evidence in Vietnamese text without diacritics?
+2. Do 3,000 more CVs with evidence quoted by an LLM, 70% of them translated into Vietnamese, make Branch E better?
+
+**Known before this plan.** On the 338 development CVs, in run `20261226T060338Z-sensitivity-branch_e-af990f7b`:
+
+| Current Branch E | Original text | Without diacritics |
+|---|---|---|
+| Macro-F1 (5 groups) | 0.558 | 0.482 |
+| QWK | 0.452 | 0.319 |
+| Gold evidence missed, the 243 CVs that the rewriting changes | 0.13 | 0.67 |
+| False evidence, all CVs | 0.08 | 0.04 |
+
+On a check of 30 CVs without diacritics, the span model found about a third of its usual spans. By language, Branch E misses 0.15 of the evidence in Vietnamese CVs and
+0.18 in English CVs, so language alone is not its weak point.
+
+## Data
+
+- **Silver CVs:** the 3,000 profiles of [the Tier 2 experiment](tier2-silver-protocol.md), with the same labels. They share no profile,
+  near-duplicate or long sentence with cvds-v2 or the 100 reserved profiles.
+- **Silver evidence:** the stored replies of Claude Haiku 5.5 already quote the evidence: 4,462 quotes in 1,709 CVs. The other 1,291 CVs
+  are examples without evidence. For comparison, cvds-v2 has 681 gold passages in 194 development CVs.
+- **Quality of these quotes** on 120 development CVs: 83% of the quoted text lies inside gold evidence, but the quotes cover only 51% of the gold
+  evidence text. The prompt does not ask for every passage.
+- **Translation:** 70% of the 3,000 CVs, chosen by a seeded hash of their ID, are translated into Vietnamese. 71% of the development CVs are
+  Vietnamese. The other 30% stay in English.
+- **Copies without diacritics:** every Vietnamese training CV also appears once without diacritics. Removing them does not change the
+  length of the text, so the evidence positions stay valid.
+
+## Translation
+
+Claude Haiku 5.5 translates with the rules of `translate-v1`, the prompt used for cvds-v2, and also returns the Vietnamese wording of each quote.
+Only de-identified text is sent. A CV gets one repair attempt. It is left out if a translation check of `public_resumes.py` fails or a
+quote cannot be found in the translated text.
+
+1. **Trial:** 20 CVs with evidence. The owner reads them against the originals. The trial passes if at least 18 have the same meaning and
+   their evidence in the right place.
+2. **All selected CVs,** if the trial passes. If fewer than 80% of them pass the automatic checks, the experiment stops.
+
+The expected cost is about $1. Translation stops at $1.50.
+
+## Training
+
+| Version | Before the gold step | Gold step | Role |
+|---|---|---|---|
+| `e-current` | — | gold CVs | reference; the run named above, not repeated |
+| `e-nodia` | — | gold CVs and their copies without diacritics | small change, without an LLM |
+| `e-silver` | silver CVs and their copies without diacritics | as `e-nodia` | **main candidate** |
+
+- **Span model:** XLM-R with the settings of Phase 7. `e-silver` is first trained on the silver CVs, once per seed, for at most 6 epochs with
+  patience 2, as in the Tier 2 experiment. Nothing is searched.
+- **Matcher:** fitted in each fold on the gold spans and, for the two new versions, their copies without diacritics. It never sees silver
+  evidence: the quotes miss about half of the evidence, which it would learn as counterexamples.
+- **Thresholds:** tuned in each fold on the original text of the training CVs, as in Phase 7.
+- **Folds:** the five folds and five seeds of Phase 7. A CV and its copy are always on the same side of a split, also for early stopping.
+- Training runs on the RTX 5070 Ti PC and should take about three hours. This is estimated from the Phase 10 run.
+
+## Decision
+
+A new version **passes** if all of these hold on the 338 development CVs. Intervals are paired 95% bootstrap intervals of the difference from
+`e-current`.
+
+1. Without diacritics, it misses at most 0.33 of the gold evidence in the 243 changed CVs, half of today's 0.67.
+2. Without diacritics, macro-F1 (5 groups) and QWK are higher, and both intervals exclude 0.
+3. On the original text, neither macro-F1 nor QWK gets clearly worse: both intervals stay above −0.02.
+4. On the original text, it misses at most 0.29 of the evidence in other software jobs and 0.25 in business and design jobs, the rates of Tier 0.
+5. False evidence is at most 0.10, the rate of Tier 0, both on the original text and without diacritics.
+
+| Result | Branch E becomes |
+|---|---|
+| Neither version passes | `e-current`; reported as a negative result |
+| Only one version passes | that version |
+| Both pass | `e-nodia`, unless `e-silver` beats it on the original text in both macro-F1 and QWK, with intervals that exclude 0 |
+
+`e-nodia` is preferred because it needs no labels from a commercial LLM. No setting is changed after the results are seen.
+
+The other six rewritings of Phase 10 are also run and reported, but do not decide. Lost line breaks are not addressed here: that loss
+comes from section detection, not from the training data.
+
+The development CVs have been used for many comparisons, so a version that passes still needs a check on new data. The 100 reserved
+profiles (`data/cv-private/djinni-test-2`) remain unopened for this. They need labels from a person who sees no model output, so the owner
+decides on that evaluation after the result. The locked test set of cvds-v2 is not used again.
+
+## Limits to state in the thesis
+
+- The evidence in the silver CVs was quoted, and most of it translated, by a commercial LLM. No person checks it beyond the trial. The trained model runs
+  without an LLM.
+- The quotes are incomplete, so the first training step teaches the span model to skip some real evidence. The gold step may not
+  fully correct this.
+- `e-silver` changes the amount of data and its language together, so its result does not show what the translation alone contributes.
+- Text without diacritics is produced by a program. People who type without diacritics may also shorten words or make other changes.
