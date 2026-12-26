@@ -1,0 +1,26 @@
+# Silver CVs with evidence for Branch E, 70% of them in Vietnamese (docs/branch-e-silver-protocol.md). Run, in this order:
+#   python -m cv_analyzer.research.silver_translate {trial,score,run} src/cv_analyzer/research/configs/silver-branch-e.yaml
+# trial and run call the LLM and need CV_SILVER_API_KEY (an OpenRouter key).
+# Relative paths are from the repository root.
+labels: src/cv_analyzer/research/configs/silver-tier2.yaml
+silver:
+  path: data/cv-private/silver/silver.jsonl
+  # From silver.json.
+  sha256: be300af234193fabe5547ea40bce2d8772f56cb4406a758f49cc0cd797d8f3e0
+seed: 67
+english_share: 0.30
+translator:
+  base_url: https://openrouter.ai/api/v1
+  model: anthropic/claude-haiku-5.5
+  max_tokens: 16000
+  extra_body:
+    provider: {order: [anthropic], allow_fallbacks: false}
+    reasoning: {effort: low}
+  timeout_seconds: 180
+  workers: 8
+max_cost_usd: 2.5
+# Fixed before the first call.
+trial: {documents: 20, min_accepted: 18}
+min_translated_share: 0.8
+cache: data/cv-private/silver-vi/cache
+output: data/cv-private/silver-vi
