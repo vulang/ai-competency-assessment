@@ -184,8 +184,14 @@ def run_tier1(dev: DevSet, variants: dict[str, list[dict]], config: dict, jobs: 
 
 
 def run_branch_e(dev: DevSet, variants: dict[str, list[dict]], affected: dict[str, np.ndarray], config: dict, device,
-                 encoder=None, bi_encoder=None) -> tuple[dict[str, np.ndarray], float]:
-    """Levels per variant, and the share of clean levels equal to those the Phase 7 run recorded."""
+                 encoder=None, bi_encoder=None, copies: dict[int, dict] | None = None,
+                 silver: list[dict] | None = None) -> tuple[dict[str, np.ndarray], float, dict]:
+    """Levels per variant, the share of clean levels equal to those the Phase 7 run recorded, and the training record.
+
+    The last two arguments change the training data (branch_e_silver.py). `copies` gives CVs, by their position in dev, a
+    copy without diacritics that is trained on wherever the CV is. The span model first learns from the `silver` records,
+    once per seed; records with the same id stay on one side of its stopping split.
+    """
     from . import branch_e, indicators, tier2
     phase7 = compare.load_run(baselines._path(config["runs"]["branch_e"]))
     compare.check(dev, {"branch_e": phase7}, config["evaluation"])
@@ -199,20 +205,47 @@ def run_branch_e(dev: DevSet, variants: dict[str, list[dict]], affected: dict[st
     pad = encoder.special[2]
     texts = {"clean": dev.records, **variants}
     rewritten = {"clean": np.ones(len(dev.records), dtype=bool), **affected}
-    windows = {n: [branch_e.tokenize_for_bio(r, encoder, bio_spec["max_length"], training["max_windows"]) for r in records]
-               for n, records in texts.items()}
+
+    def tokenize(records):
+        return [branch_e.tokenize_for_bio(r, encoder, bio_spec["max_length"], training["max_windows"]) for r in records]
+
+    windows = {n: tokenize(records) for n, records in texts.items()}
+    copied = np.array(sorted(copies or {}), dtype=int)
+    copy_records = [copies[i] for i in copied]
+    training_windows = windows["clean"] + tokenize(copy_records)
+
+    def with_copies(index):
+        return np.concatenate([index, len(dev.records) + np.flatnonzero(np.isin(copied, index))])
+
     rules = {n: [branch_e.rule_spans(r, lexicon, include_weak=spec["include_weak_rule_spans"]) for r in records]
              for n, records in texts.items()}
 
     seeds = config["evaluation"]["seeds"]
     splits = repeated_folds(dev.labels, dev.groups, config["evaluation"]["folds"], seeds)
     spans = [{n: {} for n in texts} for _ in seeds]
+    record = {"pretraining": [], "folds": []}
+    silver_windows = tokenize(silver or [])
     for r, seed in enumerate(seeds):
+        pretrained = None
+        if silver:
+            groups = np.unique([s["id"] for s in silver], return_inverse=True)[1]
+            labels = np.array([[s["levels"][g] for g in GROUPS] for s in silver])
+            fit, stop = folds(labels, groups, training["stop_folds"], seed)[0]
+            tier2.seed_everything(seed)
+            model = branch_e.BioModel(encoder.build(), dropout=training["dropout"]).to(device)
+            record["pretraining"].append({"seed": seed, "fit": len(fit), "stop": len(stop), **branch_e.fine_tune_bio(
+                model, silver_windows, fit, stop, {**training, **config["pretraining"]}, pad, device, seed)})
+            pretrained = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
+            print(f"Pre-training {r + 1} of {len(seeds)}: {record['pretraining'][-1]}", flush=True)
+            del model
         for f, (train, test) in enumerate(splits[r]):
             tier2.seed_everything(seed * 100 + f)
             fit, stop = folds(dev.labels[train], dev.groups[train], min(training["stop_folds"], max(2, len(train) // 4)), seed + f)[0]
             model = branch_e.BioModel(encoder.build(), dropout=training["dropout"]).to(device)
-            branch_e.fine_tune_bio(model, windows["clean"], train[fit], train[stop], training, pad, device, seed + f)
+            if pretrained:
+                model.load_state_dict(pretrained)
+            record["folds"].append({"seed": seed, "fold": f, **branch_e.fine_tune_bio(
+                model, training_windows, with_copies(train[fit]), with_copies(train[stop]), training, pad, device, seed + f)})
             for n, records in texts.items():
                 index = test[rewritten[n][test]]
                 probabilities = branch_e.predict_bio_windows(model, windows[n], index, pad, device, training["batch_windows"])
@@ -227,7 +260,7 @@ def run_branch_e(dev: DevSet, variants: dict[str, list[dict]], affected: dict[st
     bi_encoder = bi_encoder or indicators.BiEncoder.from_spec(variant["bi_encoder"], bi_spec, device=device)
     embeddings = bi_encoder.encode([i.render(bi_spec.get("indicator_language", spec["indicator_language"])) for i in catalog],
                                    kind="passage")
-    gold = branch_e._gold_span_records(dev.records, lexicon)
+    gold = branch_e._gold_span_records(dev.records + copy_records, lexicon)
     needed = sorted({s.text for repeat in spans for found in repeat.values() for document in found.values() for s in document}
                     | {s.text for document in gold for s, _, _ in document})
     print(f"Encoding {len(needed)} spans", flush=True)
@@ -240,8 +273,9 @@ def run_branch_e(dev: DevSet, variants: dict[str, list[dict]], affected: dict[st
     levels = {n: np.zeros((len(seeds), *dev.labels.shape), dtype=int) for n in texts}
     for r in range(len(seeds)):
         clean = [spans[r]["clean"][i] for i in range(len(dev.records))]
+        extracted = clean + [spans[r]["no_diacritics"][i] for i in copied]
         for train, test in splits[r]:
-            matcher = branch_e._fit_fold_supervised_matcher(train, gold, clean, vectors, catalog, embeddings,
+            matcher = branch_e._fit_fold_supervised_matcher(with_copies(train), gold, extracted, vectors, catalog, embeddings,
                                                             C=variant.get("supervised_C", 1.0))
             loose = [match(matcher, clean[i], {**base, "match_threshold": 0.0}) for i in train]
             tuned = branch_e._tune_thresholds(loose, [clean[i] for i in train], dev.labels[train], catalog, base,
@@ -256,7 +290,7 @@ def run_branch_e(dev: DevSet, variants: dict[str, list[dict]], affected: dict[st
                     levels[n][r, i] = [inferred[g]["level"] for g in GROUPS]
         print(f"Levels of repeat {r + 1} of {len(seeds)}", flush=True)
     recorded = compare.arrays(phase7, name, dev.ids)[0]
-    return levels, float((levels["clean"] == recorded).mean())
+    return levels, float((levels["clean"] == recorded).mean()), record
 
 
 def _tier3_client(config: dict, api_key: str) -> tuple[tier3.CachedClient, dict]:
@@ -367,6 +401,25 @@ def render(result: dict, config: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def write_run(parent: Path, name: str, started: datetime, config_text: str, dev: DevSet, levels: dict[str, np.ndarray],
+              result: dict, report: str) -> Path:
+    run_dir = parent / f"{started:%Y%m%dT%H%M%SZ}-{name}-{hashlib.sha256(config_text.encode()).hexdigest()[:8]}"
+    run_dir.mkdir(parents=True)
+    (run_dir / "config.yaml").write_text(config_text, encoding="utf-8")
+    (run_dir / "environment.json").write_text(json.dumps(baselines.environment(), indent=2), encoding="utf-8")
+    with (run_dir / "predictions.jsonl").open("w", encoding="utf-8") as handle:
+        for variant, predicted in levels.items():
+            for r, repeat in enumerate(predicted):
+                for document, row in zip(dev.ids, repeat):
+                    handle.write(json.dumps({"variant": variant, "repeat": r, "id": document,
+                                             "levels": dict(zip(GROUPS, row.tolist()))}) + "\n")
+    (run_dir / "results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    (run_dir / "sensitivity.md").write_text(report, encoding="utf-8")
+    print(report)
+    print(f"Run: {run_dir}")
+    return run_dir
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("config", type=Path)
@@ -395,7 +448,7 @@ def main() -> None:
         import torch
         if not torch.cuda.is_available():
             parser.error("no CUDA GPU: run Branch E on the training PC")
-        levels, result["clean_agreement"] = run_branch_e(dev, variants, affected, config, torch.device("cuda"))
+        levels, result["clean_agreement"], _ = run_branch_e(dev, variants, affected, config, torch.device("cuda"))
     else:
         api_key = os.environ.get("CV_TIER3_API_KEY", "").strip()
         if not api_key:
@@ -403,22 +456,8 @@ def main() -> None:
         levels, result["calls"] = run_tier3(dev, variants, affected, config, api_key)
     result["variants"] = summarise(dev, levels, affected, config)
 
-    run_dir = (args.out or baselines._path(config["output"])) / (
-        f"{started:%Y%m%dT%H%M%SZ}-sensitivity-{args.tier}-{hashlib.sha256(config_text.encode()).hexdigest()[:8]}")
-    run_dir.mkdir(parents=True)
-    (run_dir / "config.yaml").write_text(config_text, encoding="utf-8")
-    (run_dir / "environment.json").write_text(json.dumps(baselines.environment(), indent=2), encoding="utf-8")
-    with (run_dir / "predictions.jsonl").open("w", encoding="utf-8") as handle:
-        for name, predicted in levels.items():
-            for r, repeat in enumerate(predicted):
-                for document, row in zip(dev.ids, repeat):
-                    handle.write(json.dumps({"variant": name, "repeat": r, "id": document,
-                                             "levels": dict(zip(GROUPS, row.tolist()))}) + "\n")
-    (run_dir / "results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    report = render(result, config)
-    (run_dir / "sensitivity.md").write_text(report, encoding="utf-8")
-    print(report)
-    print(f"Run: {run_dir}")
+    write_run(args.out or baselines._path(config["output"]), f"sensitivity-{args.tier}", started, config_text, dev, levels,
+              result, render(result, config))
 
 
 if __name__ == "__main__":

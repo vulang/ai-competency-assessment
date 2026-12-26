@@ -1,6 +1,6 @@
 # Branch E with silver evidence and Vietnamese translation: protocol
 
-Written on 2026-12-26, before any translation or training run. The Phase 7 and Phase 10 results of Branch E stay as reported.
+Written on 2026-12-26, before any translation or training run; only the cost limit was set after the translation trial had run. The Phase 7 and Phase 10 results of Branch E stay as reported.
 
 **Questions**
 
@@ -42,7 +42,11 @@ quote cannot be found in the translated text.
    their evidence in the right place.
 2. **All selected CVs,** if the trial passes. If fewer than 80% of them pass the automatic checks, the experiment stops.
 
-The expected cost is about $1. Translation stops at $1.50.
+The trial cost $0.02, which projects to about $1.95 for all 2,080 selected CVs. Translation stops at $2.50.
+
+**Result (2026-12-26): passed.** The owner accepted all 20 trial translations. Of the 2,080 selected CVs, 2,074 (99.7%) passed the automatic
+checks, 39 of them after a repair, for $1.95. The training data has 2,994 CVs, 2,074 in Vietnamese and 920 in English. 1,704 of them have
+evidence, with 4,450 quotes. With the copies without diacritics this makes 5,068 texts.
 
 ## Training
 
@@ -58,6 +62,7 @@ The expected cost is about $1. Translation stops at $1.50.
   evidence: the quotes miss about half of the evidence, which it would learn as counterexamples.
 - **Thresholds:** tuned in each fold on the original text of the training CVs, as in Phase 7.
 - **Folds:** the five folds and five seeds of Phase 7. A CV and its copy are always on the same side of a split, also for early stopping.
+- **Commands and settings:** `configs/branch-e-silver-cvds-v2.yaml`.
 - Training runs on the RTX 5070 Ti PC and should take about three hours. This is estimated from the Phase 10 run.
 
 ## Decision
@@ -90,6 +95,8 @@ decides on that evaluation after the result. The locked test set of cvds-v2 is n
 
 - The evidence in the silver CVs was quoted, and most of it translated, by a commercial LLM. No person checks it beyond the trial. The trained model runs
   without an LLM.
+- The same model, Claude Haiku 5.5, labelled and translated the silver CVs, so its habits can affect both. The Vietnamese CVs of cvds-v2 were
+  translated by another model, `openai/gpt-4.1`, and may differ in style.
 - The quotes are incomplete, so the first training step teaches the span model to skip some real evidence. The gold step may not
   fully correct this.
 - `e-silver` changes the amount of data and its language together, so its result does not show what the translation alone contributes.

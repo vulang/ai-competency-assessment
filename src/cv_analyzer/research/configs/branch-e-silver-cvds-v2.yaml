@@ -1,0 +1,40 @@
+# Branch E with copies without diacritics and silver evidence (docs/branch-e-silver-protocol.md).
+# On a CUDA GPU, once per version:
+#   python -m cv_analyzer.research.branch_e_silver train src/cv_analyzer/research/configs/branch-e-silver-cvds-v2.yaml --version e-nodia
+#   python -m cv_analyzer.research.branch_e_silver train src/cv_analyzer/research/configs/branch-e-silver-cvds-v2.yaml --version e-silver
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+runs:
+  # The settings of Branch E come from this run.
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
+  e-current: data/cv-private/runs/20261226T060338Z-sensitivity-branch_e-af990f7b
+branch_e:
+  model: hybrid-xlmr-bge-m3-sup
+variants:
+  seed: 2026
+  names: [mask_school, mask_institution, typos_2, typos_5, no_diacritics, flat_format, section_shuffle]
+# From silver-vi.json.
+silver:
+  path: data/cv-private/silver-vi/silver-vi.jsonl
+  sha256: 5b75fa7ecbf8a3834afc18a63f33214133df5042398e85356166a299f55e94e3
+pretraining:
+  epochs: 6
+  patience: 2
+# Fixed before the first run.
+criteria:
+  max_missed_no_diacritics: 0.33
+  min_difference_original: -0.02
+  max_missed_original: {other software: 0.29, business and design: 0.25}
+  max_false_evidence: 0.10
+families:
+  other software: [JavaScript, QA, QA Automation, DevOps, Java, .NET, Lead]
+  business and design: [Project Manager, Product Manager, Business Analyst, Marketing, Design, Support, HR]
+output: data/cv-private/runs
