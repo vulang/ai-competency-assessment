@@ -1,0 +1,27 @@
+# Tier 2 with silver labels against the tiers without them (docs/tier2-silver-protocol.md).
+# Run: python -m cv_analyzer.research.compare src/cv_analyzer/research/configs/compare-tier2-silver-cvds-v2.yaml
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+  reference: tier0
+runs:
+  tier0-1: data/cv-private/runs/20261213T121810Z-62ba118a
+  tier2: data/cv-private/runs/20261219T033956Z-3b171c94
+  silver: data/cv-private/runs/20261226T003759Z-96e16407
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
+models:
+  - {name: tier0, run: tier0-1, model: tier0, tier: 0, label: Từ điển + luật}
+  - {name: logreg-cumulative, run: tier0-1, model: logreg-cumulative, tier: 1, label: TF-IDF + Logistic Regression (tích lũy)}
+  - {name: xlmr-coral, run: tier2, model: xlmr-coral, tier: 2, label: XLM-R + section pooling}
+  - {name: silver-1000-gold, run: silver, model: silver-1000-gold, tier: 2, label: "XLM-R, 1.000 nhãn bạc + nhãn vàng"}
+  - {name: silver-3000-gold, run: silver, model: silver-3000-gold, tier: 2, label: "XLM-R, 3.000 nhãn bạc + nhãn vàng (chính)"}
+  - {name: silver-3000, run: silver, model: silver-3000, tier: 2, label: "XLM-R, chỉ 3.000 nhãn bạc"}
+  - {name: branch-e, run: branch_e, model: hybrid-xlmr-bge-m3-sup, tier: E, label: Nhánh E}
+output: data/cv-private/runs

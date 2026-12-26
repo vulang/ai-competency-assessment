@@ -61,6 +61,37 @@ The other two variants cannot replace it, whatever their results. If it fails, t
 If it passes, one evaluation on a new test set follows. For it, 100 profiles are reserved (`data/cv-private/djinni-test-2`), labelled by
 a person who sees no model output. The locked test set of cvds-v2 is not used again.
 
+## Result (2026-12-26): failed
+
+Training run `20261226T003759Z-96e16407` (commit `7b089ec`, clean tree, RTX 5070 Ti), comparison `20261226T044134Z-e1fd28f6`, groups
+`20261226T043427Z-fairness-daf8b7a8`.
+
+| Criterion for `silver-3000-gold` | Result | Needed | Met |
+|---|---|---|---|
+| Macro-F1 (5 groups), difference from Tier 0 | 0.43 against 0.55 (−0.18 to −0.08) | above 0 | no |
+| QWK, difference from Tier 0 | 0.36 against 0.51 (−0.26 to −0.08) | above 0 | no |
+| Evidence missed, other software jobs | 0.58 | at most 0.29 | no |
+| Evidence missed, business and design jobs | 0.45 | at most 0.25 | no |
+
+| Model | Macro-F1 (5 groups) | QWK | MAE | False evidence | Missed: data and AI / other software / business and design |
+|---|---|---|---|---|---|
+| Tier 0 | 0.55 | 0.51 | 0.14 | 0.10 | 0.13 / 0.29 / 0.25 |
+| `xlmr-coral` (Phase 6) | 0.44 | 0.32 | 0.26 | 0.16 | 0.10 / 0.68 / 0.71 |
+| `silver-1000-gold` | 0.43 | 0.32 | 0.28 | 0.16 | 0.07 / 0.64 / 0.60 |
+| **`silver-3000-gold`** | 0.43 | 0.36 | 0.25 | 0.12 | 0.10 / 0.58 / 0.45 |
+| `silver-3000` | 0.41 | 0.34 | 0.30 | 0.16 | 0.06 / 0.46 / 0.30 |
+| Branch E | 0.55 | 0.45 | 0.13 | 0.08 | 0.14 / 0.26 / 0.18 |
+
+- **Silver labels helped a little.** Against `xlmr-coral`, QWK rises by 0.04 (+0.02 to +0.07) and false evidence falls by 0.04 (−0.06 to −0.03).
+  Macro-F1 does not change measurably. With 1,000 silver CVs neither QWK nor macro-F1 changes measurably, and MAE
+  gets slightly worse (+0.00 to +0.03).
+- **The levels are too high.** 45% of the cells with gold level 1 get level 2 or 3, against 5% for Tier 0. The balanced class weights, which make
+  the rare high levels count more, are a likely cause; this was not tested.
+- **The job family still matters.** The labeller missed 5% of the evidence outside data and AI jobs in its check, but the model trained on its labels
+  misses 45–58%. Fine-tuning on the gold labels makes this worse than silver labels alone.
+
+By the rule above, Tier 2 does not become the main method, and the reserved profiles stay unopened.
+
 ## Limits to state in the thesis
 
 - The silver labels come from a commercial LLM, although the trained model runs without one.

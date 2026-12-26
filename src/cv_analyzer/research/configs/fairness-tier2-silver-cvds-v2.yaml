@@ -1,0 +1,57 @@
+# Differences between background groups on cvds-v2 for Tier 2 with silver labels.
+# Run: python -m cv_analyzer.research.fairness src/cv_analyzer/research/configs/fairness-tier2-silver-cvds-v2.yaml
+# Relative paths are from the repository root.
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+# Fixed before the first run.
+minimum: {documents: 30, cells_above_0: 20}
+runs:
+  tier0-1: data/cv-private/runs/20261213T121810Z-62ba118a
+  tier2: data/cv-private/runs/20261219T033956Z-3b171c94
+  silver: data/cv-private/runs/20261226T003759Z-96e16407
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
+models:
+  - {name: tier0, run: tier0-1, model: tier0}
+  - {name: xlmr-coral, run: tier2, model: xlmr-coral}
+  - {name: silver-3000-gold, run: silver, model: silver-3000-gold}
+  - {name: silver-1000-gold, run: silver, model: silver-1000-gold}
+  - {name: silver-3000, run: silver, model: silver-3000}
+  - {name: branch-e, run: branch_e, model: hybrid-xlmr-bge-m3-sup}
+# Fields of the provenance record of each CV.
+attributes:
+  - field: experience_years
+    label: Experience
+    reference: 5 years or more
+    groups:
+      - {name: under 2 years, below: 2}
+      - {name: 2 to under 5 years, min: 2, below: 5}
+      - {name: 5 years or more, min: 5}
+  - field: english_level
+    label: English level (stated by the author)
+    reference: fluent
+    groups:
+      - {name: intermediate or lower, values: [basic, pre, intermediate]}
+      - {name: upper-intermediate, values: [upper]}
+      - {name: fluent, values: [fluent]}
+  - field: language
+    label: Language of the text
+    reference: vi
+    groups:
+      - {name: vi, values: [vi]}
+      - {name: en, values: [en]}
+  - field: primary_keyword
+    label: Job family
+    reference: data and AI
+    groups:
+      - {name: data and AI, values: [Data Science, Data Analyst, Data Engineer, Python]}
+      - {name: other software, values: [JavaScript, QA, QA Automation, DevOps, Java, .NET, Lead]}
+      - {name: business and design, values: [Project Manager, Product Manager, Business Analyst, Marketing, Design, Support, HR]}
+unavailable: [gender, graduation year, school of the author]
+output: data/cv-private/runs
