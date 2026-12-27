@@ -9,7 +9,7 @@ torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 
 from cv_analyzer.annotation.framework import from_seed  # noqa: E402
-from cv_analyzer.research import branch_e, indicators, sensitivity, tier0, tier2  # noqa: E402
+from cv_analyzer.research import branch_e, branch_e_silver, indicators, sensitivity, tier0, tier2  # noqa: E402
 from cv_analyzer.research.dataset import GROUPS  # noqa: E402
 from cv_analyzer.research.eval.data import DevSet  # noqa: E402
 
@@ -325,7 +325,7 @@ def test_branch_e_end_to_end_and_review_scoring(tmp_path):
     assert "hybrid-tiny-sup" in res2["variants"]
 
 
-def test_sensitivity_reproduces_the_recorded_run_and_predicts_only_rewritten_cvs(tmp_path):
+def _recorded_run(tmp_path):
     dev = _toy_branch_e_dev(n=18)
     evaluation = {"folds": 3, "seeds": [11, 23], "bootstrap": 20, "bootstrap_seed": 1,
                   "learnable_groups": ["DATA", "APPLICATION"], "reference": "tier0"}
@@ -354,14 +354,53 @@ def test_sensitivity_reproduces_the_recorded_run_and_predicts_only_rewritten_cvs
     (run / "results.json").write_text(json.dumps(result, default=float), encoding="utf-8")
     (run / "config.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
     (run / "environment.json").write_text("{}", encoding="utf-8")
+    config = {"evaluation": evaluation, "runs": {"branch_e": str(run)}, "branch_e": {"model": "sup"}}
+    return dev, config, bi_encoder
 
+
+def test_sensitivity_reproduces_the_recorded_run_and_predicts_only_rewritten_cvs(tmp_path):
+    dev, config, bi_encoder = _recorded_run(tmp_path)
     emptied = [{**r, "text": "SUMMARY\nnothing", "sections": [{"start": 0, "end": 15, "label": "HEADER"}]} if i < 6 else r
                for i, r in enumerate(dev.records)]
     affected = {"emptied": sensitivity.changed(dev, emptied)}
-    config = {"evaluation": evaluation, "runs": {"branch_e": str(run)}, "branch_e": {"model": "sup"}}
-    levels, agreement = sensitivity.run_branch_e(dev, {"emptied": emptied}, affected, config, torch.device("cpu"),
-                                                 _tiny_bio_encoder(), bi_encoder)
+    levels, agreement, _ = sensitivity.run_branch_e(dev, {"emptied": emptied}, affected, config, torch.device("cpu"),
+                                                    _tiny_bio_encoder(), bi_encoder)
     assert agreement == 1.0
     assert levels["clean"].shape == (2, 18, 7) and levels["clean"][:, :6].any()
     assert not levels["emptied"][:, :6].any()
     assert np.array_equal(levels["emptied"][:, 6:], levels["clean"][:, 6:]) and levels["clean"][:, 6:].any()
+
+
+def test_copies_and_silver_change_the_training_but_not_the_split(tmp_path, monkeypatch):
+    dev, config, bi_encoder = _recorded_run(tmp_path)
+    records = [{**r, "text": r["text"].replace("office", "ôffice"), "provenance": {"language": "vi" if i < 9 else "en"}}
+               for i, r in enumerate(dev.records)]
+    dev = DevSet("toy", "sha", records, dev.labels, dev.groups, dev.splits)
+    copies = branch_e_silver.gold_copies(dev)
+    assert sorted(copies) == list(range(9)) and copies[0]["gold"] == records[0]["gold"] and "ô" not in copies[0]["text"]
+    documents = [{"id": f"s{i}", "text": r["text"], "sections": r["sections"], "language": "vi" if i % 2 else "en",
+                  "levels": {g: r["gold"][g]["level"] for g in GROUPS},
+                  "evidence": {g: v["spans"] for g, v in r["gold"].items() if v["spans"]}} for i, r in enumerate(records)]
+    silver = branch_e_silver.silver_training(documents)
+    assert len(silver) == 27 and silver[1]["id"] == silver[2]["id"] and "ô" not in silver[2]["text"]
+
+    calls, original = [], branch_e.fine_tune_bio
+
+    def spy(model, windows, fit, stop, *rest):
+        calls.append((len(windows), set(fit.tolist()), set(stop.tolist())))
+        return original(model, windows, fit, stop, *rest)
+    monkeypatch.setattr(branch_e, "fine_tune_bio", spy)
+    variants = {"no_diacritics": sensitivity.variant_records(records, "no_diacritics", 1)}
+    affected = {"no_diacritics": sensitivity.changed(dev, variants["no_diacritics"])}
+    levels, _, training = sensitivity.run_branch_e(
+        dev, variants, affected, {**config, "pretraining": {"epochs": 1, "patience": 1}}, torch.device("cpu"),
+        _tiny_bio_encoder(), bi_encoder, copies, silver)
+    assert levels["no_diacritics"].shape == (2, 18, 7)
+    assert [len(training["pretraining"]), len(training["folds"])] == [2, 6] and training["pretraining"][0]["epochs"] == 1
+    ids = [s["id"] for s in silver]
+    for size, fit, stop in calls:
+        assert not fit & stop
+        if size == 27 and len(fit | stop) == 27:
+            assert not {ids[i] for i in fit} & {ids[i] for i in stop}
+        else:
+            assert all((i in fit) == (18 + i in fit) and (i in stop) == (18 + i in stop) for i in range(9))

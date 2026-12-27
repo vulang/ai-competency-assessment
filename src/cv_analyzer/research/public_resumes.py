@@ -191,17 +191,20 @@ def keep_english(record_id: str, seed: int, english_share: float) -> bool:
     return int.from_bytes(digest[:8], "big") / 2 ** 64 < english_share
 
 
-def messages(text: str) -> list[dict]:
-    system = ("You translate IT candidates' CVs from English into Vietnamese, as a Vietnamese IT professional would "
+TRANSLATOR = ("You translate IT candidates' CVs from English into Vietnamese, as a Vietnamese IT professional would "
               "write their own CV. The translation is used to build a labelled dataset, so it must be faithful.")
-    user = ("Translate the CV below into Vietnamese.\n"
-            "- Keep every fact, claim, number, date and list item; do not add, drop, soften or strengthen anything.\n"
-            "- Keep names of technologies, libraries, products, companies, certificates and common English job titles "
-            "(e.g. Data Scientist, Tech Lead) in English, as Vietnamese IT CVs usually do.\n"
-            "- Translate the headings ACHIEVEMENTS and ABOUT ME as THÀNH TÍCH and GIỚI THIỆU BẢN THÂN.\n"
-            "- Keep the line breaks and list markers, and keep placeholders such as [EMAIL] or [NAME] exactly.\n"
-            "Return only JSON: {\"text\": \"...\"}.\n\nCV:\n" + text)
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+TRANSLATION_RULES = (
+    "Translate the CV below into Vietnamese.\n"
+    "- Keep every fact, claim, number, date and list item; do not add, drop, soften or strengthen anything.\n"
+    "- Keep names of technologies, libraries, products, companies, certificates and common English job titles "
+    "(e.g. Data Scientist, Tech Lead) in English, as Vietnamese IT CVs usually do.\n"
+    "- Translate the headings ACHIEVEMENTS and ABOUT ME as THÀNH TÍCH and GIỚI THIỆU BẢN THÂN.\n"
+    "- Keep the line breaks and list markers, and keep placeholders such as [EMAIL] or [NAME] exactly.\n")
+
+
+def messages(text: str) -> list[dict]:
+    user = TRANSLATION_RULES + "Return only JSON: {\"text\": \"...\"}.\n\nCV:\n" + text
+    return [{"role": "system", "content": TRANSLATOR}, {"role": "user", "content": user}]
 
 
 def check_translation(original: str, translated: str) -> list[str]:
