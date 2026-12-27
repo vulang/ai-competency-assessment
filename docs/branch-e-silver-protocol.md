@@ -91,6 +91,37 @@ The development CVs have been used for many comparisons, so a version that passe
 profiles (`data/cv-private/djinni-test-2`) remain unopened for this. They need labels from a person who sees no model output, so the owner
 decides on that evaluation after the result. The locked test set of cvds-v2 is not used again.
 
+## Result (2026-12-26): neither version passes
+
+Runs `20261226T150903Z-e-nodia-5d438468` and `20261226T155643Z-e-silver-5d438468` (commit `e2adfc1`, clean tree, RTX 5070 Ti). The decision is in
+`decision.json` of the second run.
+
+| Criterion | `e-nodia` | `e-silver` | Needed |
+|---|---|---|---|
+| 1. Evidence missed without diacritics | 0.20 | 0.18 | at most 0.33 |
+| 2. Without diacritics, difference in macro-F1 and QWK | +0.014 to +0.046, +0.041 to +0.101 | +0.021 to +0.055, +0.062 to +0.122 | both above 0 |
+| 3. Original text, difference in macro-F1 and QWK | −0.011 to +0.013, −0.017 to +0.016 | **−0.021 to +0.010, −0.031 to +0.013** | both above −0.02 |
+| 4. Evidence missed, other software / business and design | 0.22 / 0.15 | 0.21 / 0.14 | at most 0.29 / 0.25 |
+| 5. False evidence, original / without diacritics | **0.102 / 0.103** | 0.088 / 0.087 | at most 0.10 |
+
+Bold: not met.
+
+| Model | Macro-F1 (5 groups), QWK, original | Macro-F1 (5 groups), QWK, without diacritics | Evidence missed, original (all CVs) | Evidence missed, without diacritics (243 CVs) |
+|---|---|---|---|---|
+| `e-current` | 0.558, 0.452 | 0.482, 0.319 | 0.15 | 0.67 |
+| `e-nodia` | 0.558, 0.451 | 0.511, 0.389 | 0.11 | 0.20 |
+| `e-silver` | 0.554, 0.446 | 0.519, 0.410 | 0.12 | 0.18 |
+
+- **Copies without diacritics work.** Both versions miss 18–20% of the evidence in such text instead of 67%.
+- **They cost some precision.** On the original text, false evidence rises from 0.085 to 0.102 with `e-nodia` (+0.013 to +0.022), just above the limit.
+- **The silver CVs do not improve the scores on the original text.** Compared with `e-nodia`, neither macro-F1 (−0.019 to +0.008) nor QWK
+  (−0.029 to +0.015) changes measurably. The scores of `e-silver` are not measurably lower than those of `e-current` either, but its
+  intervals are too wide to rule out a loss of 0.02.
+- **Lost line breaks remain a weakness.** 74% of the evidence is lost with `e-nodia` and 85% with `e-silver`, against 86% with `e-current`.
+- The other five rewritings cost each version at most 8% of its evidence.
+
+By the rule above, Branch E stays `e-current`, and the reserved profiles stay unopened.
+
 ## Limits to state in the thesis
 
 - The evidence in the silver CVs was quoted, and most of it translated, by a commercial LLM. No person checks it beyond the trial. The trained model runs
