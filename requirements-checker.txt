@@ -1,0 +1,3 @@
+# Research only: the LLM checker of Branch E, on top of requirements-tier2.txt. Needs a CUDA GPU.
+peft>=0.22,<1
+bitsandbytes>=0.51,<1

@@ -297,6 +297,18 @@ def predict_logits(model: Model, docs: list, index: np.ndarray, max_tokens: int,
     return torch.cat(out)
 
 
+def trained_state(model: torch.nn.Module) -> dict:
+    """Copies of the parameters that training changes. Frozen ones stay out: a 4-bit base model is too large to copy each epoch."""
+    return {n: p.detach().to("cpu", copy=True) for n, p in model.named_parameters() if p.requires_grad}
+
+
+@torch.no_grad()
+def restore(model: torch.nn.Module, state: dict) -> None:
+    parameters = dict(model.named_parameters())
+    for name, value in state.items():
+        parameters[name].copy_(value)
+
+
 def fine_tune(model: Model, head: Head, docs: list, targets: np.ndarray, fit: np.ndarray, stop: np.ndarray,
               cfg: dict, pad: int, device, seed: int) -> dict:
     """Train on the fitting part with early stopping on the stopping part; keep the best epoch's weights."""
@@ -339,11 +351,11 @@ def fine_tune(model: Model, head: Head, docs: list, targets: np.ndarray, fit: np
         history.append(round(stop_loss, 5))
         if stop_loss < best_loss:
             best_loss, best_epoch = stop_loss, epoch
-            best = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
+            best = trained_state(model)
         elif epoch - best_epoch >= cfg["patience"]:
             break
     if best is not None:
-        model.load_state_dict(best)
+        restore(model, best)
     return {"epochs": epoch, "best_epoch": best_epoch or epoch, "stop_loss": history}
 
 
