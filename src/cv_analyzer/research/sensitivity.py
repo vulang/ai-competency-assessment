@@ -14,12 +14,15 @@ Tier 0 has no training. Tier 1 is refitted in each outer fold of the Phase 5 run
 on the original text, and predicts the held-out CVs in every variant. For the two mask variants it is also trained on
 masked text (…+retrained), the comparison thesis §3.10 asks for. Tier 3 labels each CV whose text changed once
 (repeat 0) and reuses the Phase 6 replies for the others; the difference between two Phase 6 repeats of the
-unchanged text is its noise floor. The locked test set is not read.
+unchanged text is its noise floor. Branch E is refitted like Tier 1, with the settings of the Phase 7 run; it has no
+retrained mask variants, because the gold spans it learns from are positions in the original text. The locked test set
+is not read.
 
-Tier 1 needs model fits and Tier 3 an API key, so tiers run separately, each into its own run directory with
-predictions.jsonl, results.json, sensitivity.md, config.yaml and environment.json. No CV text is written there.
+Tier 1 and Branch E need model fits (Branch E on a CUDA GPU) and Tier 3 an API key, so tiers run separately, each
+into its own run directory with predictions.jsonl, results.json, sensitivity.md, config.yaml and environment.json.
+No CV text is written there.
 
-Usage: python -m cv_analyzer.research.sensitivity CONFIG.yaml --tier {tier0,tier1,tier3} [--jobs N] [--dry-run]
+Usage: python -m cv_analyzer.research.sensitivity CONFIG.yaml --tier {tier0,tier1,tier3,branch_e} [--jobs N] [--dry-run]
 """
 import argparse
 import hashlib
@@ -44,7 +47,7 @@ from . import baselines, compare, tier0, tier1, tier3
 from .dataset import GROUPS
 from .eval import metrics
 from .eval.data import DevSet, load_dev
-from .eval.folds import repeated_folds
+from .eval.folds import folds, repeated_folds
 
 MASKS = {"mask_school": ("SCHOOL",), "mask_institution": ("SCHOOL", "COMPANY")}
 # Not [SCHOOL]: "school" is a course cue of the Tier 0 lexicon.
@@ -180,6 +183,82 @@ def run_tier1(dev: DevSet, variants: dict[str, list[dict]], config: dict, jobs: 
     return levels, float((levels["clean"] == recorded).mean())
 
 
+def run_branch_e(dev: DevSet, variants: dict[str, list[dict]], affected: dict[str, np.ndarray], config: dict, device,
+                 encoder=None, bi_encoder=None) -> tuple[dict[str, np.ndarray], float]:
+    """Levels per variant, and the share of clean levels equal to those the Phase 7 run recorded."""
+    from . import branch_e, indicators, tier2
+    phase7 = compare.load_run(baselines._path(config["runs"]["branch_e"]))
+    compare.check(dev, {"branch_e": phase7}, config["evaluation"])
+    settings = phase7["config"]
+    spec, name = settings["branch_e"], config["branch_e"]["model"]
+    variant, training = spec["variants"][name], spec["bio"]["training"]
+    bio_spec, bi_spec = spec["bio"]["encoders"][variant["bio_encoder"]], spec["bi_encoders"][variant["bi_encoder"]]
+    lexicon = tier0.Lexicon.load(baselines._path(settings["tier0"]["lexicon"]))
+    catalog = indicators.catalog(from_seed(baselines._path(settings["framework"]["seed"])))
+    encoder = encoder or tier2.load_encoder(variant["bio_encoder"], bio_spec)
+    pad = encoder.special[2]
+    texts = {"clean": dev.records, **variants}
+    rewritten = {"clean": np.ones(len(dev.records), dtype=bool), **affected}
+    windows = {n: [branch_e.tokenize_for_bio(r, encoder, bio_spec["max_length"], training["max_windows"]) for r in records]
+               for n, records in texts.items()}
+    rules = {n: [branch_e.rule_spans(r, lexicon, include_weak=spec["include_weak_rule_spans"]) for r in records]
+             for n, records in texts.items()}
+
+    seeds = config["evaluation"]["seeds"]
+    splits = repeated_folds(dev.labels, dev.groups, config["evaluation"]["folds"], seeds)
+    spans = [{n: {} for n in texts} for _ in seeds]
+    for r, seed in enumerate(seeds):
+        for f, (train, test) in enumerate(splits[r]):
+            tier2.seed_everything(seed * 100 + f)
+            fit, stop = folds(dev.labels[train], dev.groups[train], min(training["stop_folds"], max(2, len(train) // 4)), seed + f)[0]
+            model = branch_e.BioModel(encoder.build(), dropout=training["dropout"]).to(device)
+            branch_e.fine_tune_bio(model, windows["clean"], train[fit], train[stop], training, pad, device, seed + f)
+            for n, records in texts.items():
+                index = test[rewritten[n][test]]
+                probabilities = branch_e.predict_bio_windows(model, windows[n], index, pad, device, training["batch_windows"])
+                for i in index:
+                    found = branch_e.decode_bio_spans(
+                        records[i], windows[n][i], probabilities[i], lexicon, prob_threshold=training["prob_threshold"],
+                        min_chars=training["min_span_chars"], min_words=training["min_span_words"])
+                    spans[r][n][i] = branch_e.merge_candidate_spans(found, rules[n][i])
+            print(f"Span model {r * len(splits[r]) + f + 1} of {len(seeds) * len(splits[r])}", flush=True)
+            del model
+
+    bi_encoder = bi_encoder or indicators.BiEncoder.from_spec(variant["bi_encoder"], bi_spec, device=device)
+    embeddings = bi_encoder.encode([i.render(bi_spec.get("indicator_language", spec["indicator_language"])) for i in catalog],
+                                   kind="passage")
+    gold = branch_e._gold_span_records(dev.records, lexicon)
+    needed = sorted({s.text for repeat in spans for found in repeat.values() for document in found.values() for s in document}
+                    | {s.text for document in gold for s, _, _ in document})
+    print(f"Encoding {len(needed)} spans", flush=True)
+    vectors = dict(zip(needed, bi_encoder.encode(needed, kind="query")))
+    base = {**indicators.DEFAULT_MATCH_PARAMS, **spec["matching"], **(variant.get("matching") or {})}
+
+    def match(matcher, document, params):
+        return matcher.match(document, np.vstack([vectors[s.text] for s in document]), params=params) if document else []
+
+    levels = {n: np.zeros((len(seeds), *dev.labels.shape), dtype=int) for n in texts}
+    for r in range(len(seeds)):
+        clean = [spans[r]["clean"][i] for i in range(len(dev.records))]
+        for train, test in splits[r]:
+            matcher = branch_e._fit_fold_supervised_matcher(train, gold, clean, vectors, catalog, embeddings,
+                                                            C=variant.get("supervised_C", 1.0))
+            loose = [match(matcher, clean[i], {**base, "match_threshold": 0.0}) for i in train]
+            tuned = branch_e._tune_thresholds(loose, [clean[i] for i in train], dev.labels[train], catalog, base,
+                                              tuple(settings["evaluation"]["learnable_groups"]), spec["threshold_quantiles"])
+            for n in texts:
+                for i in test:
+                    if not rewritten[n][i]:
+                        levels[n][r, i] = levels["clean"][r, i]
+                        continue
+                    document = spans[r][n][i]
+                    inferred = indicators.infer_levels(match(matcher, document, tuned), catalog, document, params=tuned)
+                    levels[n][r, i] = [inferred[g]["level"] for g in GROUPS]
+        print(f"Levels of repeat {r + 1} of {len(seeds)}", flush=True)
+    recorded = compare.arrays(phase7, name, dev.ids)[0]
+    return levels, float((levels["clean"] == recorded).mean())
+
+
 def _tier3_client(config: dict, api_key: str) -> tuple[tier3.CachedClient, dict]:
     phase6 = yaml.safe_load((baselines._path(config["runs"]["tier3"]) / "config.yaml").read_text(encoding="utf-8"))
     t3 = phase6["tier3"]
@@ -280,7 +359,8 @@ def render(result: dict, config: dict) -> str:
               "the variant changed (all CVs for a retrained model). Evidence lost: cells above level 0 that fall to 0.",
               "- The metrics cover all development CVs, so a variant that changes few CVs moves them little."]
     if "clean_agreement" in result:
-        lines.append(f"- {result['clean_agreement'] * 100:.2f}% of the refitted clean levels equal those of the Phase 5 run.")
+        phase = 7 if result["tier"] == "branch_e" else 5
+        lines.append(f"- {result['clean_agreement'] * 100:.2f}% of the refitted clean levels equal those of the Phase {phase} run.")
     if "calls" in result:
         lines += ["- clean_rerun is a second Phase 6 run on the original text: the change the LLM shows without any rewriting.",
                   f"- LLM calls: {json.dumps(result['calls'])}"]
@@ -290,7 +370,7 @@ def render(result: dict, config: dict) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("config", type=Path)
-    parser.add_argument("--tier", required=True, choices=["tier0", "tier1", "tier3"])
+    parser.add_argument("--tier", required=True, choices=["tier0", "tier1", "tier3", "branch_e"])
     parser.add_argument("--out", type=Path, help="parent directory for the run (default: the config's output)")
     parser.add_argument("--jobs", type=int, default=-1, help="parallel outer folds of Tier 1 (default: all CPUs)")
     parser.add_argument("--dry-run", action="store_true", help="only count the CVs each variant changes")
@@ -311,6 +391,11 @@ def main() -> None:
         levels = run_tier0(dev, variants, config)
     elif args.tier == "tier1":
         levels, result["clean_agreement"] = run_tier1(dev, variants, config, args.jobs)
+    elif args.tier == "branch_e":
+        import torch
+        if not torch.cuda.is_available():
+            parser.error("no CUDA GPU: run Branch E on the training PC")
+        levels, result["clean_agreement"] = run_branch_e(dev, variants, affected, config, torch.device("cuda"))
     else:
         api_key = os.environ.get("CV_TIER3_API_KEY", "").strip()
         if not api_key:

@@ -111,7 +111,8 @@ def build(dev: DevSet, config: dict) -> tuple[dict[str, str], list[dict]]:
             ("fairness", "Mục 3.10. Chênh lệch giữa các nhóm nền", "fairness.md", fairness.render),
             ("sensitivity_tier0", "Mục 3.10. Phân tích proxy và độ bền, Tầng 0", "sensitivity.md", sensitivity.render),
             ("sensitivity_tier1", "Mục 3.10. Phân tích proxy và độ bền, Tầng 1", "sensitivity.md", sensitivity.render),
-            ("sensitivity_tier3", "Mục 3.10. Phân tích proxy và độ bền, Tầng 3", "sensitivity.md", sensitivity.render)):
+            ("sensitivity_tier3", "Mục 3.10. Phân tích proxy và độ bền, Tầng 3", "sensitivity.md", sensitivity.render),
+            ("sensitivity_branch_e", "Mục 3.10. Phân tích proxy và độ bền, Nhánh E", "sensitivity.md", sensitivity.render)):
         if key not in paths:
             index.append({"file": None, "title": title, "run": "—", "commit": "", "check": "no run yet"})
             continue

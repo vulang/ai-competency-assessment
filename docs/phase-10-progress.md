@@ -1,6 +1,6 @@
 # Phase 10 — Fairness, robustness, usability and thesis tables
 
-Status: **in progress (2026-12-25).** The software is built, and the fairness and robustness results of Tiers 0, 1 and 3 are in.
+Status: **in progress (2026-12-26).** The software is built, and the fairness and robustness results of Tiers 0, 1 and 3 and Branch E are in.
 The phase is not complete: the expert ratings, the usability answers and Table 3.9 have no data yet; see
 [Open points](#open-points). Thesis §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12.
 
@@ -49,35 +49,40 @@ Each variant rewrites the CVs, and the levels are compared with those of the ori
 | 0 | `20261225T093313Z-sensitivity-tier0-7cf9955d` | 0.547, 0.510 |
 | 1 | `20261225T153615Z-sensitivity-tier1-7cf9955d` | 0.501, 0.381 |
 | 3 | `20261225T150735Z-sensitivity-tier3-7cf9955d` | 0.710, 0.854 |
+| Branch E | `20261226T060338Z-sensitivity-branch_e-af990f7b` | 0.558, 0.452 |
 
 Tier 1 refits the 25 recorded folds, and all its levels on the original text equal those of the Phase 5 run. Tier 3 made 1,575 calls
 for $1.64, all with a valid reply. One CV was not sent, because its rewritten text contained something that looks like an identifier.
 
+Branch E also refits its 25 recorded folds. 96.6% of its levels on the original text equal those of the Phase 7 run, which scored 0.553 and
+0.449; the differences go in both directions, and the interval of the difference includes 0 for both metrics. Every variant is compared with the
+original text under the same refitted models, so this variation is not part of the differences below.
+
 Evidence lost: cells above level 0 that fall to 0, among the changed CVs. The last column is a second Tier 3 run on the original
 text of the same CVs, so it shows how much the LLM changes without any rewriting.
 
-| Variant | CVs changed | Tier 0 | Tier 1 | Tier 3 | Tier 3, repeated without rewriting |
-|---|---|---|---|---|---|
-| School names masked | 45 | 4.1% | 3.0% | 2.1% | 4.3% |
-| School and organisation names masked | 64 | 3.1% | 2.8% | 3.1% | 3.9% |
-| Typing errors in 2% of the words | 304 | 4.3% | 0.6% | 3.7% | 5.1% |
-| Typing errors in 5% of the words | 331 | 8.6% | 1.3% | 6.0% | 5.3% |
-| Vietnamese without diacritics | 243 | 83.1% | 42.7% | 5.3% | 4.0% |
-| Line breaks and headings lost | 338 | 91.9% | 0% | 4.8% | 5.3% |
-| Sections in another order | 251 | 0% | 0.1% | 6.2% | 5.4% |
+| Variant | CVs changed | Tier 0 | Tier 1 | Branch E | Tier 3 | Tier 3, repeated without rewriting |
+|---|---|---|---|---|---|---|
+| School names masked | 45 | 4.1% | 3.0% | 2.5% | 2.1% | 4.3% |
+| School and organisation names masked | 64 | 3.1% | 2.8% | 2.1% | 3.1% | 3.9% |
+| Typing errors in 2% of the words | 304 | 4.3% | 0.6% | 4.0% | 3.7% | 5.1% |
+| Typing errors in 5% of the words | 331 | 8.6% | 1.3% | 8.1% | 6.0% | 5.3% |
+| Vietnamese without diacritics | 243 | 83.1% | 42.7% | 69.1% | 5.3% | 4.0% |
+| Line breaks and headings lost | 338 | 91.9% | 0% | 86.0% | 4.8% | 5.3% |
+| Sections in another order | 251 | 0% | 0.1% | 0% | 6.2% | 5.4% |
 
 Difference in macro-F1 (5 groups) and QWK from the original text, over all 338 CVs:
 
-| Variant | Tier 0 | Tier 1 | Tier 3 |
-|---|---|---|---|
-| School names masked | −0.002, −0.003 | **−0.003**, **−0.005** | −0.018, −0.006 |
-| School and organisation names masked | −0.002, −0.003 | **−0.003**, **−0.005** | −0.007, +0.018 |
-| Typing errors in 2% of the words | +0.002, −0.016 | +0.002, +0.001 | −0.090, −0.043 |
-| Typing errors in 5% of the words | **−0.016**, +0.060 | −0.003, **−0.005** | −0.003, −0.013 |
-| Vietnamese without diacritics | **−0.084**, **−0.131** | **−0.031**, **−0.058** | −0.072, −0.037 |
-| Line breaks and headings lost | **−0.165**, **−0.369** | 0, 0 | +0.004, −0.023 |
-| Sections in another order | 0, 0 | 0, 0 | −0.077, +0.003 |
-| Original text, second run | — | — | −0.061, −0.006 |
+| Variant | Tier 0 | Tier 1 | Branch E | Tier 3 |
+|---|---|---|---|---|
+| School names masked | −0.002, −0.003 | **−0.003**, **−0.005** | −0.001, −0.002 | −0.018, −0.006 |
+| School and organisation names masked | −0.002, −0.003 | **−0.003**, **−0.005** | −0.001, −0.002 | −0.007, +0.018 |
+| Typing errors in 2% of the words | +0.002, −0.016 | +0.002, +0.001 | **−0.007**, **−0.008** | −0.090, −0.043 |
+| Typing errors in 5% of the words | **−0.016**, +0.060 | −0.003, **−0.005** | −0.003, −0.006 | −0.003, −0.013 |
+| Vietnamese without diacritics | **−0.084**, **−0.131** | **−0.031**, **−0.058** | **−0.076**, **−0.134** | −0.072, −0.037 |
+| Line breaks and headings lost | **−0.165**, **−0.369** | 0, 0 | **−0.163**, **−0.281** | +0.004, −0.023 |
+| Sections in another order | 0, 0 | 0, 0 | 0, 0 | −0.077, +0.003 |
+| Original text, second run | — | — | — | −0.061, −0.006 |
 
 Bold: the paired 95% interval excludes 0.
 
@@ -92,7 +97,14 @@ Bold: the paired 95% interval excludes 0.
 - **No rewriting has a measurable effect on Tier 3.** It changes 3.6–5.4% of the cells, against 3.8–6.3% between two runs on the original
   text of the same CVs. The macro-F1 of Tier 3 rests on a few CVs at the high levels: a second run alone moves it by −0.061, so
   differences of this size are not evidence of an effect.
-- Tier 2 and Branch E were not tested.
+- **Branch E has the two weaknesses of Tier 0.** It misses 84% of the gold evidence without line breaks and headings (15% on the original text of
+  the same CVs) and 67% without diacritics (13%). Names, typing errors and section order cost it little.
+- The causes were examined with the exported Branch E model on 30 CVs. That model was trained on these CVs, so this explains the losses but
+  does not measure them.
+  - Without line breaks: the model still finds the spans, but the whole CV becomes one header section, and Branch E gives little weight to
+    spans in a header. With the same text labelled as an experience section, 5 of 76 cells above 0 are lost instead of 64.
+  - Without diacritics: the span model finds 77 spans instead of 236. Correct section labels do not help.
+- Tier 2 was not tested.
 
 Variation over seeds and repeated LLM runs is in Tables 3.4–3.6: SD of macro-F1 at most 0.01 for Tier 1, and the same
 level in all three zero-shot runs for 94.1% of the cells.
@@ -135,6 +147,7 @@ PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.sensitivity \
 ```
 
 - `--tier tier1` refits the 25 recorded folds and needs the Phase 5 run directory.
+- `--tier branch_e` refits the 25 recorded folds of the Phase 7 run and needs that run directory and a CUDA GPU.
 - `--tier tier3` needs `CV_TIER3_API_KEY`. It sends only de-identified CVs and caches the replies.
 
 ## Checks

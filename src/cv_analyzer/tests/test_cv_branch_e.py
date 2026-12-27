@@ -3,12 +3,13 @@ import json
 import httpx
 import numpy as np
 import pytest
+import yaml
 
 torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 
 from cv_analyzer.annotation.framework import from_seed  # noqa: E402
-from cv_analyzer.research import branch_e, indicators, tier0, tier2  # noqa: E402
+from cv_analyzer.research import branch_e, indicators, sensitivity, tier0, tier2  # noqa: E402
 from cv_analyzer.research.dataset import GROUPS  # noqa: E402
 from cv_analyzer.research.eval.data import DevSet  # noqa: E402
 
@@ -322,3 +323,45 @@ def test_branch_e_end_to_end_and_review_scoring(tmp_path):
     assert res2["bio_stats"]["tiny-bio"]["reused_from"] == run_dir.name
     assert "bi_plus_supervised_oof" in res2["indicator_retrieval"]["tiny-bi"]
     assert "hybrid-tiny-sup" in res2["variants"]
+
+
+def test_sensitivity_reproduces_the_recorded_run_and_predicts_only_rewritten_cvs(tmp_path):
+    dev = _toy_branch_e_dev(n=18)
+    evaluation = {"folds": 3, "seeds": [11, 23], "bootstrap": 20, "bootstrap_seed": 1,
+                  "learnable_groups": ["DATA", "APPLICATION"], "reference": "tier0"}
+    settings = {
+        "framework": {"seed": "data/frameworks/cv-v1.yaml"}, "evaluation": evaluation,
+        "tier0": {"lexicon": "data/dictionary/cv-lexicon-v1.yaml"},
+        "branch_e": {
+            "indicator_language": "bilingual", "include_weak_rule_spans": True, "expert_sample_size": 4,
+            "threshold_quantiles": [0.4, 0.6],
+            "bio": {"encoders": {"tiny-bio": {"max_length": 24, "segment": False}},
+                    "training": {"lr": 1e-3, "head_lr": 1e-2, "weight_decay": 0.0, "warmup": 0.0, "epochs": 2, "patience": 2,
+                                 "stop_folds": 3, "batch_windows": 8, "max_windows": 4, "dropout": 0.1, "grad_clip": 1.0,
+                                 "max_class_weight": 4.0, "prob_threshold": 0.4, "min_span_chars": 8, "min_span_words": 2}},
+            "bi_encoders": {"tiny-bi": {"pooling": "mean", "max_length": 32}},
+            "matching": {"match_threshold": 0.3, "level_thresholds": {1: 0.3, 2: 0.5, 3: 0.7}},
+            "primary_variant": "sup",
+            "variants": {"sup": {"extractor": "hybrid", "matcher": "supervised", "bio_encoder": "tiny-bio",
+                                 "bi_encoder": "tiny-bi", "reranker": None}},
+        },
+    }
+    run = tmp_path / "phase7"
+    run.mkdir()
+    bi_encoder = _tiny_bi_encoder()
+    result = branch_e.run_branch_e(dev, settings, run_dir=run, bio_encoders={"tiny-bio": _tiny_bio_encoder()},
+                                   bi_encoders={"tiny-bi": bi_encoder}, device=torch.device("cpu"))
+    (run / "results.json").write_text(json.dumps(result, default=float), encoding="utf-8")
+    (run / "config.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
+    (run / "environment.json").write_text("{}", encoding="utf-8")
+
+    emptied = [{**r, "text": "SUMMARY\nnothing", "sections": [{"start": 0, "end": 15, "label": "HEADER"}]} if i < 6 else r
+               for i, r in enumerate(dev.records)]
+    affected = {"emptied": sensitivity.changed(dev, emptied)}
+    config = {"evaluation": evaluation, "runs": {"branch_e": str(run)}, "branch_e": {"model": "sup"}}
+    levels, agreement = sensitivity.run_branch_e(dev, {"emptied": emptied}, affected, config, torch.device("cpu"),
+                                                 _tiny_bio_encoder(), bi_encoder)
+    assert agreement == 1.0
+    assert levels["clean"].shape == (2, 18, 7) and levels["clean"][:, :6].any()
+    assert not levels["emptied"][:, :6].any()
+    assert np.array_equal(levels["emptied"][:, 6:], levels["clean"][:, 6:]) and levels["clean"][:, 6:].any()
