@@ -54,7 +54,7 @@ models:
     training: {lr: 1.0e-4, epochs: 6, patience: 2, max_tokens: 2048}
     pretraining: {epochs: 2, patience: 1}
 # The output of `choose` decides.
-chosen_llm: null
+chosen_llm: ministral
 llm_candidates:
   granite:
     checkpoint: ibm-granite/granite-4.1-8b

@@ -65,6 +65,18 @@ Tier 3 model. It needs a licence that allows use in the system. Two models quali
 both Apache 2.0. Neither model page lists Vietnamese. The choice is made before training and without gold labels: the model that
 predicts the text of 200 Vietnamese silver CVs better, in bits per character (first 1,500 characters of each), is used. A model that cannot be trained in 4 bits on the RTX 5070 Ti (16 GB) is left out.
 
+**Result (2026-12-28): Ministral 3 8B.** It needs 0.94 bits per character on the 200 CVs, Granite 4.1 8B needs 4.47. Because Granite's value is so high, both
+models were checked again on 10 Vietnamese and 10 English CVs:
+
+| Bits per character | Vietnamese | English |
+|---|---|---|
+| Ministral 3 8B | 1.03 | 0.85 |
+| Granite 4.1 8B | 4.46 | 1.29 |
+
+Granite loads correctly: it completes English text and gives the same values with its original tokenizer file. It is weak in Vietnamese. The value 0.94 was measured before
+a known error in the word pattern of Ministral's tokenizer was corrected; the check and all later steps use the corrected tokenizer. The gap is far larger than
+this could explain.
+
 ## Training data
 
 A passage gets, for each group, the highest level of the evidence it overlaps. Overlap means at least half of the shorter of the two.
