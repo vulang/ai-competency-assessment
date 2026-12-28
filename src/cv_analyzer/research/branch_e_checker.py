@@ -145,10 +145,15 @@ def _four_bits():
                               bnb_4bit_compute_dtype=torch.bfloat16)
 
 
+def load_tokenizer(spec: dict):
+    from transformers import AutoTokenizer
+    return AutoTokenizer.from_pretrained(spec["checkpoint"], revision=spec["revision"], **spec.get("tokenizer", {}))
+
+
 def load_llm(spec: dict):
     """A 4-bit model that predicts the next token, and its tokenizer."""
     import transformers
-    tokenizer = transformers.AutoTokenizer.from_pretrained(spec["checkpoint"], revision=spec["revision"])
+    tokenizer = load_tokenizer(spec)
     model = getattr(transformers, spec["generator"]).from_pretrained(
         spec["checkpoint"], revision=spec["revision"], quantization_config=_four_bits(), device_map={"": 0}, dtype=torch.bfloat16)
     return model.eval(), tokenizer
@@ -157,7 +162,7 @@ def load_llm(spec: dict):
 def load_checker(name: str, spec: dict) -> tier2.Encoder:
     if "lora" not in spec:
         return tier2.load_encoder(name, spec)
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoModel
 
     def build():
         from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
@@ -168,7 +173,7 @@ def load_checker(name: str, spec: dict) -> tier2.Encoder:
         model.config.use_cache = False
         return get_peft_model(model, LoraConfig(**spec["lora"]))
 
-    return Decoder(name, spec, AutoTokenizer.from_pretrained(spec["checkpoint"], revision=spec["revision"]), build)
+    return Decoder(name, spec, load_tokenizer(spec), build)
 
 
 def tokenize(texts: list[str], encoder: tier2.Encoder) -> list:
