@@ -108,6 +108,8 @@ Nothing is searched. All values are fixed here.
 - **Early stopping:** on a part of the training fold, as in the earlier experiments. The silver step runs once per seed.
 - **Folds and seeds:** the five folds and five seeds of Phase 7. If the timing test puts `check-llm` above 24 hours in total, it uses the
   first three seeds, and so does `llm-untrained`. This is decided before any result is seen.
+  **Result (2026-12-28): five seeds.** One training passage takes 0.161 seconds and one prediction 0.049 seconds, with 7.9 GB of GPU memory. That is at
+  most 3.2 hours for the first seed and about 16.5 hours for all five, because the other seeds have up to 2,523 passages instead of 2,235.
 - **`tier1-silver`:** the settings and search of `logreg-cumulative` in Phase 5; every silver CV counts as one gold CV.
 - Training runs on the RTX 5070 Ti PC.
 
