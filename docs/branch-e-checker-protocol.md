@@ -144,6 +144,51 @@ The reference `e-current` is run `20261226T060338Z-sensitivity-branch_e-af990f7b
 
 No setting, threshold or criterion is changed after the results are seen. A failed candidate is not repaired and tried again on these CVs.
 
+## Result (2026-12-29): no candidate passes
+
+Branch E stays `e-current`. This is a negative result, and the final check on the reserved CVs does not take place.
+
+| Version | Macro-F1 (5 groups) | QWK | False evidence | Missed: other software | Missed: business and design | Level 2–3 recognised |
+|---|---|---|---|---|---|---|
+| Tier 0 | 0.547 | 0.510 | 0.095 | 0.29 | 0.25 | 0.44 |
+| `e-current` | 0.558 | 0.452 | 0.085 | 0.23 | 0.19 | 0.29 |
+| `check-xlmr` | 0.499 | 0.419 | 0.021 | 0.56 | 0.48 | 0.09 |
+| `check-llm` | 0.542 | 0.521 | 0.014 | 0.54 | 0.47 | 0.37 |
+| `check-xlmr-gold` | 0.447 | 0.278 | 0.019 | 0.75 | 0.74 | 0.17 |
+| `llm-untrained` | 0.128 | 0.131 | 0.800 | 0.00 | 0.00 | 1.00 |
+| Tier 3 | 0.686 | 0.831 | 0.024 | 0.13 | 0.06 | 0.90 |
+
+| Criterion | `check-xlmr` | `check-llm` |
+|---|---|---|
+| 1. Above `e-current` | no: macro-F1 −0.087 to −0.033, QWK −0.078 to +0.002 | no: macro-F1 −0.067 to +0.017, QWK +0.014 to +0.118 |
+| 2. Above Tier 0 | no: macro-F1 −0.082 to +0.018, QWK −0.208 to −0.024 | no: macro-F1 −0.047 to +0.057, QWK −0.109 to +0.082 |
+| 3. Missed evidence | no | no |
+| 4. False evidence | yes | yes |
+
+**Answers to the questions**
+
+1. No. The checker removes most false evidence, but it also rejects about half of the real evidence in the two job families. `check-llm` is above `e-current` in QWK only.
+2. No. Both stay clearly below Tier 3: `check-llm` by 0.080 to 0.204 in macro-F1 and by 0.244 to 0.372 in QWK.
+3. `check-llm` is better than `check-xlmr` in macro-F1 (+0.002 to +0.070) and QWK (+0.055 to +0.148). Neither is good enough.
+4. Yes. Without training the LLM reports evidence in 80% of the cells that have none.
+
+The silver CVs help: `check-xlmr` is above `check-xlmr-gold` by 0.035 to 0.072 in macro-F1 and by 0.114 to 0.166 in QWK.
+
+**Runs:** `20261228T132244Z-check-xlmr-535469f8`, `20261228T140821Z-check-xlmr-gold-535469f8`, `20261228T144106Z-check-llm-535469f8` and
+`20261229T023652Z-llm-untrained-535469f8`. `tier1-silver` stopped before training because of an error in the code and has no result yet. It is a comparison and
+does not affect the decision.
+
+### Exploration after the result
+
+This part was not planned and does not change the decision.
+
+- **The checkers rank passages well but give low probabilities.** For the four largest groups, the area under the ROC curve is 0.86 to 0.96 for `check-xlmr` and 0.91 to 0.96
+  for `check-llm`. Only about half of the evidence passages reach 0.5.
+- **A lower threshold would not be enough.** With a threshold chosen for each fold on the other folds, `check-llm` reaches macro-F1 0.549 and QWK 0.589, `check-xlmr` 0.568 and
+  0.495. Both then meet criteria 3 and 4, and both still fail 1 and 2. Tier 3 stays far ahead.
+- **A possible cause is the gold passages.** About 90% of the passages that a checker accepts against the gold labels are in groups where the CV does have evidence. The gold labels may not mark every
+  passage that shows it, and training then treats the unmarked ones as level 0. This was not tested.
+
 ## Final check on new CVs
 
 The development CVs have been used for many comparisons. If a candidate passes A, one evaluation follows on the 100 reserved profiles

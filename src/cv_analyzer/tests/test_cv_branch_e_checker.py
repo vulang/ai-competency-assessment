@@ -268,6 +268,7 @@ def test_the_comparison_with_tier3_does_not_decide():
 
 def test_tier1_trains_on_the_silver_cvs_and_predicts_only_the_development_cvs(monkeypatch):
     dev, _ = toy()
+    dev.groups = dev.groups.astype(str)
     splits = repeated_folds(dev.labels, dev.groups, 3, [11])
 
     def fake(texts, labels, groups, extended, settings, learnable, seeds, jobs):

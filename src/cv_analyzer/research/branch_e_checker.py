@@ -370,7 +370,7 @@ def run_tier1(config: dict, dev: DevSet, splits: list, seeds: list[int], silver:
     """logreg-cumulative with the silver CVs added to every training fold."""
     texts = [r["text"] for r in dev.records] + [s["text"] for s in silver]
     labels = np.concatenate([dev.labels, [[s["levels"][g] for g in GROUPS] for s in silver]])
-    groups = np.concatenate([dev.groups, dev.groups.max() + 1 + np.arange(len(silver))])
+    groups = np.concatenate([dev.groups, [f"silver-{i}" for i in range(len(silver))]])
     extra = np.arange(len(dev.records), len(texts))
     extended = [[(np.concatenate([train, extra]), test) for train, test in repeat] for repeat in splits]
     result = baselines.run_tier1(texts, labels, groups, extended, config["tier1"],
