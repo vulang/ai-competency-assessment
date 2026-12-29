@@ -156,6 +156,7 @@ Branch E stays `e-current`. This is a negative result, and the final check on th
 | `check-llm` | 0.542 | 0.521 | 0.014 | 0.54 | 0.47 | 0.37 |
 | `check-xlmr-gold` | 0.447 | 0.278 | 0.019 | 0.75 | 0.74 | 0.17 |
 | `llm-untrained` | 0.128 | 0.131 | 0.800 | 0.00 | 0.00 | 1.00 |
+| `tier1-silver` | 0.586 | 0.451 | 0.045 | 0.62 | 0.52 | 0.70 |
 | Tier 3 | 0.686 | 0.831 | 0.024 | 0.13 | 0.06 | 0.90 |
 
 | Criterion | `check-xlmr` | `check-llm` |
@@ -174,9 +175,21 @@ Branch E stays `e-current`. This is a negative result, and the final check on th
 
 The silver CVs help: `check-xlmr` is above `check-xlmr-gold` by 0.035 to 0.072 in macro-F1 and by 0.114 to 0.166 in QWK.
 
-**Runs:** `20261228T132244Z-check-xlmr-535469f8`, `20261228T140821Z-check-xlmr-gold-535469f8`, `20261228T144106Z-check-llm-535469f8` and
-`20261229T023652Z-llm-untrained-535469f8`. `tier1-silver` stopped before training because of an error in the code and has no result yet. It is a comparison and
-does not affect the decision.
+**More data for a simple model:** `tier1-silver` is above `logreg-cumulative` of Phase 5 (macro-F1 0.501, QWK 0.381) in both scores.
+
+| `tier1-silver` minus | Macro-F1 | QWK |
+|---|---|---|
+| Tier 1 without silver CVs | +0.033 to +0.118 | +0.042 to +0.099 |
+| Tier 0 | −0.017 to +0.100 | −0.173 to +0.014 |
+| `e-current` | −0.029 to +0.067 | −0.042 to +0.037 |
+| Tier 3 | −0.176 to −0.037 | −0.431 to −0.311 |
+
+It has the highest macro-F1 after Tier 3, but it is not shown to be better than Tier 0 or `e-current`. It still misses 62% and 52% of the evidence in the two job
+families (80% and 71% without silver CVs), so it would fail criterion 3 as well. It gives no evidence passages. More data alone is therefore not enough.
+
+**Runs:** `20261228T132244Z-check-xlmr-535469f8`, `20261228T140821Z-check-xlmr-gold-535469f8`, `20261228T144106Z-check-llm-535469f8`,
+`20261229T023652Z-llm-untrained-535469f8` and `20261229T042927Z-tier1-silver-535469f8`. A first run of `tier1-silver` stopped before training because of an error in the
+code. The complete run uses the corrected code and the same settings.
 
 ### Exploration after the result
 
