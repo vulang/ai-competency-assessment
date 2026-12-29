@@ -10,12 +10,12 @@ transformers = pytest.importorskip("transformers")
 
 from tokenizers import Tokenizer, models, pre_tokenizers  # noqa: E402
 
-from cv_analyzer.bundle import sha256_file, verify_bundle  # noqa: E402
+from cv_analyzer.bundle import BundleError, sha256_file, verify_bundle  # noqa: E402
 from cv_analyzer.preprocessing import PREPROCESSING_VERSION  # noqa: E402
 from cv_analyzer.research import export_branch_e, indicators, tier2  # noqa: E402
 from cv_analyzer.research.dataset import GROUPS  # noqa: E402
 from cv_analyzer.research.eval.data import DevSet  # noqa: E402
-from cv_analyzer.research.package_bundle import add_branch_e, package_bundle  # noqa: E402
+from cv_analyzer.research.package_bundle import add_branch_e, branch_e_decides, package_bundle  # noqa: E402
 from cv_analyzer.serving import analyse, bundles  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
@@ -75,7 +75,9 @@ def loaded(dev, export_dir, tmp_path_factory):
         bundle_version="cv-bundle-base", dev=dev, out_dir=folder / "cv-bundle-base",
         lexicon_path=REPO / "data/dictionary/cv-lexicon-v1.yaml", framework_path=REPO / "data/frameworks/cv-v1.yaml",
         tier1_params={"min_df": 1, "max_df": 1.0, "C": 10.0, "min_support": 2},
-        ensemble_result={"calibration": {"logreg-cumulative": scores}, "abstention": {"logreg-cumulative": {"final_tau": 0.5}}})
+        ensemble_result={"calibration": {n: scores for n in ("logreg-cumulative", "tier0", "branch-e")},
+                         "abstention": {"logreg-cumulative": {"final_tau": 0.5}}},
+        tier3_config={"model": "third-model", "base_url": "http://llm.test/v1"})
     root = add_branch_e(base, export_dir, "cv-bundle-e", folder / "cv-bundle-e")
     before, after = verify_bundle(base).manifest, verify_bundle(root).manifest
     assert after["base_bundle"] == "cv-bundle-base" and before["artifacts"].items() <= after["artifacts"].items()
@@ -83,9 +85,19 @@ def loaded(dev, export_dir, tmp_path_factory):
     return bundles._load(root, "cv-bundle-e", sha256_file(root / "bundle.json"))
 
 
-def serve(loaded, i: int) -> tuple[dict, dict]:
+THRESHOLDS = {"abstention": {"branch-e": {"final_tau": 0.85, "curve": [{"tau": 0.3, "coverage": 0.9}, {"tau": 0.85, "coverage": 0.8}]},
+                             "tier0": {"final_tau": 0.45}}}
+
+
+@pytest.fixture(scope="module")
+def deciding(loaded, tmp_path_factory):
+    root = branch_e_decides(loaded.bundle.root, THRESHOLDS, 0.3, "cv-bundle-d", tmp_path_factory.mktemp("bundle") / "cv-bundle-d")
+    return bundles._load(root, "cv-bundle-d", sha256_file(root / "bundle.json"))
+
+
+def serve(loaded, i: int, **kwargs) -> tuple[dict, dict]:
     document = {k: record(i)[k] for k in ("text", "sections")} | {"preprocessing_version": PREPROCESSING_VERSION}
-    result = analyse(document, loaded, allow_llm=False)
+    result = analyse(document, loaded, **{"allow_llm": False, **kwargs})
     return result, next(g for g in result["groups"] if g["group"] == "DATA")
 
 
@@ -115,6 +127,51 @@ def test_rule_sentences_replace_a_missing_or_failing_branch_e(loaded, error):
     assert result["attempts"][-1]["error"] == error
     assert data["evidence"] and {(e["source"], e["indicator"]) for e in data["evidence"]} == {("rule", None)}
     assert data["status"] == "SCORED"
+
+
+def test_a_bundle_in_which_branch_e_decides_holds_no_llm_and_no_tier1(loaded, deciding):
+    manifest = deciding.bundle.manifest
+    assert (manifest["base_bundle"], manifest["primary_tier"]) == ("cv-bundle-e", "branch_e")
+    assert deciding.bundle.fallback_chain == ["branch_e", "tier0"] and set(manifest["calibration"]) == {"branch_e", "tier0"}
+    assert (deciding.bundle.tau_for("branch_e"), deciding.bundle.tau_for("tier0")) == (0.3, 0.45)
+    assert manifest["abstention"]["ensemble_run_tau"] == 0.85 and manifest["abstention"]["oof_selective"] == {"coverage": 0.9}
+    assert not {"tier1", "tier3"} & set(manifest) and "llm.test" not in str(manifest) and deciding.tier1 is None
+    assert set(loaded.bundle.manifest["artifacts"]) - set(manifest["artifacts"]) == {"tier1_model"}
+
+
+def test_branch_e_decides_the_level_and_its_spans_are_the_evidence(deciding):
+    def refuse(profile, conversation):
+        raise AssertionError("text was sent to an LLM")
+
+    expected = deciding.branch_e.predict(record(0))["DATA"]
+    result, data = serve(deciding, 0, allow_llm=True, complete_fn=refuse)
+    assert (result["tier_used"], result["fallback"], result["llm"]) == ("branch_e", False, {"sent": False})
+    assert [(a["tier"], a["error"]) for a in result["attempts"]] == [("branch_e", None)]
+    assert data["level"] == expected["level"] >= 1 and data["confidence"] == pytest.approx(expected["confidence"])
+    assert data["evidence"] and all(e["source"] == "branch_e" and e["indicator"].startswith("DATA.") for e in data["evidence"])
+    assert {e["indicator"] for e in data["evidence"]}.isdisjoint(data["missing_indicators"])
+
+
+@pytest.mark.parametrize("error", ["branch_e_not_loadable", "branch_e_failed"])
+def test_tier0_answers_once_when_the_deciding_branch_e_fails(deciding, error):
+    class Failing:
+        def predict(self, _):
+            raise RuntimeError("out of memory")
+
+    broken = bundles.LoadedBundle(deciding.bundle, deciding.sha256, deciding.framework, deciding.lexicon, None,
+                                  Failing() if error == "branch_e_failed" else None)
+    result, data = serve(broken, 0)
+    assert (result["tier_used"], result["fallback"]) == ("tier0", True)
+    assert [(a["tier"], a["error"]) for a in result["attempts"]] == [("branch_e", error), ("tier0", None)]
+    assert data["level"] >= 1 and {e["source"] for e in data["evidence"]} == {"rule"}
+
+
+def test_branch_e_decides_only_with_its_models_and_a_measured_threshold(loaded, tmp_path):
+    base = loaded.bundle.root.parent / "cv-bundle-base"
+    with pytest.raises(BundleError, match="no Branch E models"):
+        branch_e_decides(base, THRESHOLDS, 0.3, "cv-bundle-d", tmp_path / "x")
+    with pytest.raises(BundleError, match="did not measure"):
+        branch_e_decides(loaded.bundle.root, THRESHOLDS, 0.4, "cv-bundle-d", tmp_path / "y")
 
 
 def test_other_indicators_than_the_framework_are_refused(loaded, export_dir):

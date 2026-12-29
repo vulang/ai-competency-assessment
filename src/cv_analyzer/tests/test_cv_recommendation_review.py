@@ -30,6 +30,23 @@ def test_replay_answers_only_from_recorded_replies(tmp_path):
         complete(None, ["unknown"])
 
 
+def test_items_hold_the_served_result_and_a_fallback_is_refused(monkeypatch):
+    records = [{"id": "a", "text": "Dùng SQL"}, {"id": "b", "text": "Dùng Excel"}]
+
+    def analyse(record, loaded, complete_fn):
+        cell = {"group": "DATA", "level": 1, "status": "SCORED", "evidence": [{"start": 5, "end": 8}], "missing_indicators": ["DATA.2.1"]}
+        return {"fallback": loaded == "broken", "tier_used": "tier0", "attempts": [], "groups": [cell]}
+
+    monkeypatch.setattr(review.inference, "analyse", analyse)
+    served = review.profiles(records, "bundle", None)
+    framework = {"groups": [{"indicators": [{"code": "DATA.2.1", "text_vi": "Phân tích dữ liệu"}]}]}
+    item, = review.build_items({r["id"]: r for r in records}, [("b", "DATA")], served, framework)
+    assert (item["item_id"], item["predicted_level"], item["evidence"]) == ("b:DATA", 1, [[5, 8]])
+    assert item["recommended"] == [{"code": "DATA.2.1", "text": "Phân tích dữ liệu"}] and item["text"] == "Dùng Excel"
+    with pytest.raises(SystemExit, match="a was answered by tier0"):
+        review.profiles(records, "broken", None)
+
+
 def test_worksheet_escapes_cv_text_and_marks_evidence():
     item = {"item_id": "cv:DATA", "group": "DATA", "predicted_level": 1, "status": "SCORED", "evidence": [[3, 6]],
             "recommended": [{"code": "x", "text": "Làm sạch dữ liệu"}], "text": "<b>SQL</b>"}

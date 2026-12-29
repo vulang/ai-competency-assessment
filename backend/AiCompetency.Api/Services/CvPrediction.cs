@@ -190,7 +190,7 @@ public sealed class CvPredictionRunner(ApplicationDbContext app, VaultDbContext 
     {
         const string invalid = "invalid_analyzer_output";
         if (result.BundleVersion != bundle.Version || result.BundleSha256 != bundle.ManifestSha256 ||
-            result.TierUsed is not ("tier0" or "tier1" or "tier3") || result.LatencyMs < 0) return invalid;
+            result.TierUsed is not ("tier0" or "tier1" or "tier3" or "branch_e") || result.LatencyMs < 0) return invalid;
         if (result.Groups.Count != framework.Count || !result.Groups.Select(g => g.Group).ToHashSet().SetEquals(framework.Keys)) return invalid;
         var length = CvOffsets.Length(text);
         foreach (var group in result.Groups)

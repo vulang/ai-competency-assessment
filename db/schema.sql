@@ -2921,3 +2921,29 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229074056_AllowBranchETier') THEN
+    ALTER TABLE cv_predictions DROP CONSTRAINT ck_cv_predictions_tier;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229074056_AllowBranchETier') THEN
+    ALTER TABLE cv_predictions ADD CONSTRAINT ck_cv_predictions_tier CHECK (tier_used IN ('tier0','tier1','tier3','branch_e'));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229074056_AllowBranchETier') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261229074056_AllowBranchETier', '8.0.21');
+    END IF;
+END $EF$;
+COMMIT;
+

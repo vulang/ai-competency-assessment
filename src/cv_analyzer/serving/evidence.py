@@ -1,4 +1,4 @@
-"""Branch E at serving time: evidence spans linked to behavior indicators (thesis §2.10).
+"""Branch E at serving time: levels and evidence spans linked to behavior indicators (thesis §2.10).
 
 Needs PyTorch and Transformers, so it is imported only for a bundle that holds the Branch E models.
 `research.export_branch_e` writes the folder read here: `bio/` and `bi-encoder/` (weights in 16-bit
@@ -60,9 +60,8 @@ class EvidenceModel:
         rules = branch_e.rule_spans(record, self.lexicon, include_weak=s["include_weak_rule_spans"])
         return branch_e.merge_candidate_spans(found, rules)
 
-    def predict(self, record: dict) -> dict[str, list[dict]]:
-        """Per group, the spans that support an indicator, best first."""
+    def predict(self, record: dict) -> dict[str, dict]:
+        """Per group, the level, its confidence, the supporting spans (best first) and the missing indicators."""
         spans = self.candidates(record)
         matches = self.matcher.match(spans, self.bi_encoder.encode([s.text for s in spans]), params=self.settings["matching"])
-        inferred = indicators.infer_levels(matches, self.matcher.indicators, spans, params=self.settings["matching"])
-        return {group: entry["spans"] for group, entry in inferred.items()}
+        return indicators.infer_levels(matches, self.matcher.indicators, spans, params=self.settings["matching"])

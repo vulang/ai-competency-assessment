@@ -46,8 +46,9 @@ first error. Tier 3 is skipped when it has no key (`CV_TIER3_API_KEY`), when the
 
 ## Decisions (accepted by the project owner)
 
-1. **`cv-bundle-v1.2` is the bundle to activate.** It is v1.1 plus the Branch E models, which the owner decided on
-   2026-12-24 to keep in the served system; see [Branch E models](#branch-e-models).
+1. **`cv-bundle-v1.3` is the bundle to activate** (2026-12-29). Branch E decides the levels, Tier 0 is the fallback, and no
+   LLM is used; see [Branch E decides](#branch-e-decides). `cv-bundle-v1.2` is v1.1 plus the Branch E models as an
+   explanation of the levels; see [Branch E models](#branch-e-models).
 2. **Thresholds per tier, since `cv-bundle-v1.1`.** v1 has one abstention threshold (0.75, tuned for Tier 3). v1.1 adds each
    tier's own frozen threshold from run `20261223T013049Z-ab4c03c4`, as used for Table 3.8: Tier 3 0.75, Tier 1 0.50,
    Tier 0 0.60. The models are the same.
@@ -106,6 +107,36 @@ software; the quality figures are those of Table 3.7.
 
 The models take 1.6 GB on disk and the service up to 4.8 GB of memory, so it keeps one bundle in memory. The image grows
 from 0.7 GB to 1.6 GB.
+
+## Branch E decides
+
+`cv-bundle-v1.3` holds the Branch E models of v1.2 and the Tier 0 rules. Branch E gives the level, the evidence and the
+suggested indicators. If its models are missing or fail, Tier 0 answers and the result is marked as a fallback. The bundle has no
+Tier 3 settings and no Tier 1 model, so no text leaves the system and decision 4 has no effect with it.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.package_bundle --version cv-bundle-v1.3 \
+  --base-bundle data/cv-private/bundles/cv-bundle-v1.2 --ensemble-run data/cv-private/runs/20261223T013049Z-ab4c03c4 \
+  --branch-e-tau 0.5 --out data/cv-private/bundles/cv-bundle-v1.3
+```
+
+**Review threshold.** Run `20261223T013049Z-ab4c03c4` selected 0.85 for Branch E, the value of Table 3.8. It reaches the accuracy target of
+96% almost only with level 0: 93% of the levels 1–3 go to review. The project owner therefore chose 0.50 on 2026-12-29. This choice was
+made on the same 338 development CVs (out-of-fold predictions, 5 repeats), after the results were known, and was not checked on other CVs.
+
+| Threshold | Accepted groups | Levels 1–3 shown | Shown levels that are exactly right | Shown levels without gold evidence | CVs with a level shown |
+|---|---|---|---|---|---|
+| 0.85 | 79% | 7% | 78% | 1% | 11% |
+| 0.60 | 86% | 36% | 72% | 11% | 41% |
+| **0.50** | 90% | 54% | 67% | 17% | 54% |
+| 0.30 | 98% | 91% | 60% | 27% | 73% |
+
+The columns on shown levels count levels 1–3 only. Tier 0 keeps its threshold of 0.60. The manifest records both values
+(`tau_by_tier` and `ensemble_run_tau`).
+
+**Check (2026-12-29).** On 25 random development CVs, Branch E answered each time without a fallback or an LLM call, and every level
+1–3 had evidence. In the service image, without network access, a made-up CV gave the same profile as on the development machine.
+The 25 CVs were used in the fit, so this is a check of the software.
 
 ## Checks
 

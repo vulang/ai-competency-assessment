@@ -127,14 +127,15 @@ names the run and commit of each table and lists those without data.
 ## Expert rating of recommendations
 
 Phase 7 rated the evidence spans (40 of 48 accepted). For the recommendations, a worksheet has 42 items, six per group, from 42
-different CVs. The serving code of `cv-bundle-v1.2` produced them from the recorded Tier 3 replies.
+different CVs. The serving code of `cv-bundle-v1.3` produced them; Branch E gives the levels. The CVs are development CVs, which the models of the
+bundle were fitted on. For CRITICAL_THINKING and ETHICS all six items start from level 0, because the bundle gives no higher level there.
 
-1. Open `data/cv-private/reviews/recommendations/worksheet.html` in a browser, rate each list and export the JSON.
+1. Open `data/cv-private/reviews/recommendations-v1.3/worksheet.html` in a browser, rate each list and export the JSON.
 2. Score it:
 
    ```bash
    PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.recommendation_review score \
-     data/cv-private/reviews/recommendations <recommendation-review.json>
+     data/cv-private/reviews/recommendations-v1.3 <recommendation-review.json>
    ```
 
 3. Set `runs.recommendations` in `configs/thesis-tables-cvds-v2.yaml` to that directory.

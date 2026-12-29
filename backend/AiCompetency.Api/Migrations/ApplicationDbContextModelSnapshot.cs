@@ -2851,7 +2851,7 @@ namespace AiCompetency.Api.Migrations
 
                             t.HasCheckConstraint("ck_cv_predictions_status", "status IN ('Queued','Processing','Done','Failed')");
 
-                            t.HasCheckConstraint("ck_cv_predictions_tier", "tier_used IN ('tier0','tier1','tier3')");
+                            t.HasCheckConstraint("ck_cv_predictions_tier", "tier_used IN ('tier0','tier1','tier3','branch_e')");
 
                             t.HasCheckConstraint("ck_cv_predictions_trigger", "trigger IN ('upload','candidate','admin')");
                         });

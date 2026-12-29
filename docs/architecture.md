@@ -34,9 +34,10 @@ cv_documents → queue cv-analysis (prediction id only) → cv-analyzer: bundle 
 - **Intake.** A CV needs active consent. Pending rows in `cv_documents` are the processing queue, and a hosted worker calls
   cv-analyzer. Another worker deletes originals and replaced values after 24 months. See
   [phase-3-progress.md](phase-3-progress.md).
-- **Analysis.** A versioned bundle holds the models, thresholds and hashes. The tiers are tried in order: Tier 3 (LLM), Tier 1
-  (logistic regression), Tier 0 (rules). Branch E links the evidence to behavior indicators. A group without enough
-  confidence or evidence is marked for review instead of getting a level.
+- **Analysis.** A versioned bundle holds the models, thresholds and hashes. The tiers are tried in the order the bundle gives.
+  In `cv-bundle-v1.3`, Branch E decides the levels and links the evidence to behavior indicators, and Tier 0 (rules) is the
+  fallback; no LLM is used. In the bundles up to `cv-bundle-v1.2` the order is Tier 3 (LLM), Tier 1 (logistic regression),
+  Tier 0. A group without enough confidence or evidence is marked for review instead of getting a level.
 - **Registry.** `cv_model_bundles` has one active version and the SHA-256 of each manifest, which cv-analyzer checks before
   loading. Activating an earlier version rolls back. A sweep republishes jobs without a message and retries failures. See
   [phase-8-progress.md](phase-8-progress.md).

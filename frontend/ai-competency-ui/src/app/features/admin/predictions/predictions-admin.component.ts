@@ -29,7 +29,7 @@ export class PredictionsAdminComponent {
   readonly levels = LEVELS;
   readonly errors = PREDICTION_ERRORS;
   readonly statuses = ['Queued', 'Processing', 'Done', 'Failed'];
-  readonly tiers = ['tier3', 'tier1', 'tier0'];
+  readonly tiers = ['branch_e', 'tier3', 'tier1', 'tier0'];
 
   tab = signal<Tab>('predictions');
   purpose = signal('');
