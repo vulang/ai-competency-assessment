@@ -1,8 +1,8 @@
 """Worksheet for the expert rating of the recommendations a CV profile gives (thesis §2.14, §3.10).
 
 The recommendations of a group are the behavior indicators the CV should show next. They are produced by the serving
-code (serving/inference.py) with the approved bundle; the LLM replies are the recorded Phase 6 ones, so nothing is
-sent and nothing is trained. The sample has the same number of CVs per group, half with evidence (level 1-3) and half
+code (serving/inference.py) with the approved bundle; for a bundle with an LLM the replies are the recorded Phase 6
+ones, so nothing is sent and nothing is trained. The levels are those the bundle gives. The sample has the same number of CVs per group, half with evidence (level 1-3) and half
 without where there are enough, and no CV appears twice.
 
 The worksheet contains de-identified CV text, so it stays in data/cv-private.
@@ -24,7 +24,6 @@ from ..bundle import sha256_file
 from ..serving import bundles, inference
 from . import baselines, sensitivity
 from .branch_e import wilson_interval
-from .compare import load_run
 from .dataset import GROUP_NAMES_VI, GROUPS, LEVEL_NAMES
 from .eval.data import load_dev
 
@@ -59,14 +58,22 @@ def replay(client) -> callable:
     return complete
 
 
-def build_items(records: dict[str, dict], pairs: list[tuple[str, str]], loaded, complete) -> list[dict]:
-    names = {i["code"]: i["text_vi"] for g in loaded.framework["groups"] for i in g["indicators"]}
+def profiles(records: list[dict], loaded, complete) -> dict[str, dict[str, dict]]:
+    """The served result of every group per CV; every CV must be answered by the primary tier of the bundle."""
+    found = {}
+    for record in records:
+        profile = inference.analyse(record, loaded, complete_fn=complete)
+        if profile["fallback"]:
+            raise SystemExit(f"{record['id']} was answered by {profile['tier_used']}: {profile['attempts']}")
+        found[record["id"]] = {g["group"]: g for g in profile["groups"]}
+    return found
+
+
+def build_items(records: dict[str, dict], pairs: list[tuple[str, str]], served: dict[str, dict[str, dict]], framework: dict) -> list[dict]:
+    names = {i["code"]: i["text_vi"] for g in framework["groups"] for i in g["indicators"]}
     items = []
     for cv, group in pairs:
-        profile = inference.analyse(records[cv], loaded, complete_fn=complete)
-        if profile["fallback"]:
-            raise SystemExit(f"{cv} was answered by {profile['tier_used']}: {profile['attempts']}")
-        cell = next(g for g in profile["groups"] if g["group"] == group)
+        cell = served[cv][group]
         items.append({"item_id": f"{cv}:{group}", "group": group, "predicted_level": cell["level"], "status": cell["status"],
                       "evidence": [[e["start"], e["end"]] for e in cell["evidence"]],
                       "recommended": [{"code": c, "text": names[c]} for c in cell["missing_indicators"]],
@@ -180,14 +187,14 @@ def main() -> None:
         return
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     dev = load_dev(baselines._path(config["dataset"]["manifest"]), baselines._path(config["dataset"]["splits_dir"]))
-    predictions = load_run(baselines._path(config["runs"]["tier3"]))["predictions"]["tier3-zero_shot"][0]
-    pairs = choose({cv: dict(zip(GROUPS, cell[0])) for cv, cell in predictions.items()}, args.per_group, args.seed)
     os.environ["CV_TIER3_API_KEY"] = "replay"  # the service only runs Tier 3 with a key; replay() never sends it
     manifest = args.bundle / bundles.MANIFEST
     version = json.loads(manifest.read_text(encoding="utf-8"))["bundle_version"]
     loaded = bundles._load(args.bundle, version, sha256_file(manifest))
     client = sensitivity._tier3_client(config, "replay")[0]
-    items = build_items({r["id"]: r for r in dev.records}, pairs, loaded, replay(client))
+    served = profiles(dev.records, loaded, replay(client))
+    pairs = choose({cv: {g: cell["level"] for g, cell in groups.items()} for cv, groups in served.items()}, args.per_group, args.seed)
+    items = build_items({r["id"]: r for r in dev.records}, pairs, served, loaded.framework)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "items.json").write_text(json.dumps({"bundle": version, "seed": args.seed, "items": items}, ensure_ascii=False,
                                                     indent=2), encoding="utf-8")
