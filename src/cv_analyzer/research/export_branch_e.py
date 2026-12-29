@@ -90,7 +90,7 @@ def export(dev: DevSet, config: dict, out: Path, device: torch.device, *, encode
     after = [reloaded.predict(r) for r in dev.records]
 
     def located(prediction, group):
-        return {(s["start"], s["end"], s["indicator"]) for s in prediction[group]}
+        return {(s["start"], s["end"], s["indicator"]) for s in prediction[group]["spans"]}
 
     changed = sum(located(a, g) != located(b, g) for a, b in zip(before, after) for g in GROUPS)
     return {**settings, "reload_check": {"groups": len(before) * len(GROUPS), "changed": changed}}

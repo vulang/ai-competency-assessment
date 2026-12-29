@@ -64,7 +64,7 @@ def build_items(records: dict[str, dict], pairs: list[tuple[str, str]], loaded, 
     items = []
     for cv, group in pairs:
         profile = inference.analyse(records[cv], loaded, complete_fn=complete)
-        if profile["tier_used"] != "tier3":
+        if profile["fallback"]:
             raise SystemExit(f"{cv} was answered by {profile['tier_used']}: {profile['attempts']}")
         cell = next(g for g in profile["groups"] if g["group"] == group)
         items.append({"item_id": f"{cv}:{group}", "group": group, "predicted_level": cell["level"], "status": cell["status"],

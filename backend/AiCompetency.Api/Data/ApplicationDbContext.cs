@@ -188,7 +188,7 @@ public class ApplicationDbContext : IdentityDbContext
         {
             t.HasCheckConstraint("ck_cv_predictions_status", "status IN ('Queued','Processing','Done','Failed')");
             t.HasCheckConstraint("ck_cv_predictions_trigger", "trigger IN ('upload','candidate','admin')");
-            t.HasCheckConstraint("ck_cv_predictions_tier", "tier_used IN ('tier0','tier1','tier3')");
+            t.HasCheckConstraint("ck_cv_predictions_tier", "tier_used IN ('tier0','tier1','tier3','branch_e')");
             t.HasCheckConstraint("ck_cv_predictions_result",
                 "status <> 'Done' OR (tier_used IS NOT NULL AND per_group IS NOT NULL AND latency_ms IS NOT NULL AND completed_at IS NOT NULL AND dictionary_version IS NOT NULL)");
             t.HasCheckConstraint("ck_cv_predictions_fallback", "fallback = (fallback_reason IS NOT NULL)");

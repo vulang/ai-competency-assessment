@@ -89,6 +89,22 @@ public sealed class CvPredictionFixture : CvIntakeFixture
 public class CvPredictionTests(CvPredictionFixture fixture) : IClassFixture<CvPredictionFixture>
 {
     [Fact]
+    public async Task AProfileThatBranchEDecidesIsStoredAsThePrimaryResult()
+    {
+        using var admin = await fixture.LoginAsync("admin@example.com");
+        using var candidate = await fixture.RegisterAsync("branch-e@example.com");
+        await CvIntakeTests.Consent(candidate);
+        await fixture.ActivateAsync(admin, FakeInference.BranchEBundle);
+        var id = await CvIntakeTests.IdOf(await CvIntakeTests.Upload(candidate, CvIntakeTests.Pdf("branch-e")));
+        Assert.Equal("Ready", await CvIntakeTests.WaitForProcessing(candidate, id));
+        Assert.Equal("Done", await WaitForAnalysis(candidate, id));
+        var profile = await candidate.GetFromJsonAsync<JsonElement>($"/api/cv/{id}/profile");
+        Assert.Equal(("branch_e", false), (profile.GetProperty("tierUsed").GetString(), profile.GetProperty("fallback").GetBoolean()));
+        var listed = await admin.GetFromJsonAsync<JsonElement>("/api/admin/cv/predictions?purpose=quality_review&tier=branch_e");
+        Assert.Equal(id, Assert.Single(listed.EnumerateArray()).GetProperty("cvId").GetString());
+    }
+
+    [Fact]
     public async Task FromUploadToProfileThroughRegistryQueueAndFeedback()
     {
         using var admin = await fixture.LoginAsync("admin@example.com");
@@ -243,10 +259,13 @@ public class CvPredictionTests(CvPredictionFixture fixture) : IClassFixture<CvPr
 
 /// <summary>
 /// Stands in for competency inference: FOUNDATION 2 with evidence, DATA abstains on low confidence. The
-/// answer comes from tier 3, or from tier 1 when the text may not leave the system.
+/// answer comes from tier 3, or from tier 1 when the text may not leave the system. In the Branch E bundle,
+/// Branch E answers without an LLM.
 /// </summary>
 internal static class FakeInference
 {
+    public const string BranchEBundle = "cv-bundle-branch-e";
+
     private static readonly string[] Codes = ["FOUNDATION", "DATA", "CRITICAL_THINKING", "APPLICATION", "ETHICS", "TOOLS", "FUTURE_OF_WORK"];
 
     public static HttpResponseMessage Respond(JsonElement request)
@@ -257,17 +276,21 @@ internal static class FakeInference
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = JsonContent.Create(new { error = "bundle_download_failed" }) };
         var start = text.IndexOf(FakeAnnotator.Evidence, StringComparison.Ordinal);
         var end = text.Contains("BADSPAN") ? text.Length + 1 : start + FakeAnnotator.Evidence.Length;
-        var allowed = request.GetProperty("allow_llm").GetBoolean();
         var bundle = request.GetProperty("bundle");
-        object[] evidence = [new { start, end, section = "EXPERIENCE", indicator = "FOUNDATION.2.1", source = "llm" }];
+        var branchE = bundle.GetProperty("version").GetString() == BranchEBundle;
+        var allowed = !branchE && request.GetProperty("allow_llm").GetBoolean();
+        object[] evidence = [new { start, end, section = "EXPERIENCE", indicator = "FOUNDATION.2.1", source = branchE ? "branch_e" : "llm" }];
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(new
             {
                 bundle_version = bundle.GetProperty("version").GetString(), bundle_sha256 = bundle.GetProperty("sha256").GetString(),
                 framework_version = "cv-v1", preprocessing_version = document.GetProperty("preprocessing_version").GetString(),
-                dictionary_version = "cv-lexicon-test", tier_used = allowed ? "tier3" : "tier1", fallback = !allowed,
-                attempts = allowed
+                dictionary_version = "cv-lexicon-test", tier_used = branchE ? "branch_e" : allowed ? "tier3" : "tier1",
+                fallback = !branchE && !allowed,
+                attempts = branchE
+                    ? new object[] { new { tier = "branch_e", error = (string?)null, latency_ms = 40 } }
+                    : allowed
                     ? new object[] { new { tier = "tier3", error = (string?)null, latency_ms = 40 } }
                     : [new { tier = "tier3", error = "llm_not_allowed", latency_ms = 0 }, new { tier = "tier1", error = (string?)null, latency_ms = 2 }],
                 llm = allowed

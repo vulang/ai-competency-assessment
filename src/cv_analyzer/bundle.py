@@ -3,8 +3,8 @@
 A model bundle is a self-contained directory packaged at the end of Phase 7 and loaded by the
 cv-analyzer serving application in Phase 8. It pins:
 - bundle_version, framework_version, preprocessing_version, dictionary_version, dataset_version
-- Primary inference tier (Tier 3 LLM configuration; API keys always come from runtime env vars)
-- Fallback chain (tier3 -> tier1 -> tier0) and optional Branch E evidence matcher settings
+- Primary inference tier: Branch E, or Tier 3 with its LLM configuration (API keys always come from runtime env vars)
+- Fallback chain (branch_e -> tier0, or tier3 -> tier1 -> tier0) and optional Branch E evidence matcher settings
 - Calibrator temperatures (T) per tier and two-condition abstention policy (tau + require_valid_span)
 - SHA-256 checksums for every packaged artifact file, verified on load.
 """
