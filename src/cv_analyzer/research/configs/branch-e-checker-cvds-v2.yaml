@@ -1,0 +1,96 @@
+# Branch E with a trained checker of its passages (docs/branch-e-checker-protocol.md). Relative paths are from the repository root.
+# On a CUDA GPU:
+#   python -m cv_analyzer.research.branch_e_checker train src/cv_analyzer/research/configs/branch-e-checker-cvds-v2.yaml --version check-xlmr
+dataset:
+  manifest: data/cv-dataset/cvds-v2/manifest.json
+  splits_dir: data/cv-private/cvds-v2
+framework:
+  seed: data/frameworks/cv-v1.yaml
+evaluation:
+  folds: 5
+  seeds: [11, 23, 37, 41, 53]
+  bootstrap: 1000
+  bootstrap_seed: 2026
+  learnable_groups: [FOUNDATION, DATA, APPLICATION, TOOLS, FUTURE_OF_WORK]
+runs:
+  # The settings of Branch E, and the run that holds its out-of-fold spans.
+  branch_e: data/cv-private/runs/20261222T144333Z-1696282d
+  spans: data/cv-private/runs/20261222T095358Z-47de9a51
+  e-current: data/cv-private/runs/20261226T060338Z-sensitivity-branch_e-af990f7b
+  tier0: data/cv-private/runs/20261213T121810Z-62ba118a
+  tier3: data/cv-private/runs/20261216T032953Z-89a9accf
+  tier3_model: tier3-zero_shot
+# From silver-vi.json.
+silver:
+  path: data/cv-private/silver-vi/silver-vi.jsonl
+  sha256: 5b75fa7ecbf8a3834afc18a63f33214133df5042398e85356166a299f55e94e3
+context_chars: 300
+versions:
+  check-xlmr: {model: xlmr, trained: true, silver: true}
+  check-llm: {model: llm, trained: true, silver: true}
+  check-xlmr-gold: {model: xlmr, trained: true, silver: false}
+  llm-untrained: {model: llm, trained: false, silver: false}
+  tier1-silver: {model: tier1, trained: true, silver: true}
+training:
+  head_lr: 1.0e-3
+  weight_decay: 0.01
+  warmup: 0.1
+  batch_size: 16
+  stop_folds: 7
+  dropout: 0.1
+  grad_clip: 1.0
+  min_support: 3
+models:
+  xlmr:
+    checkpoint: FacebookAI/xlm-roberta-base
+    revision: e73636d4f797dec63c3081bb6ed5c7b0bb3f2089
+    licence: MIT
+    max_length: 512
+    training: {lr: 2.0e-5, epochs: 20, patience: 4, max_tokens: 16384}
+    pretraining: {epochs: 6, patience: 2}
+  llm:
+    max_length: 512
+    lora: {r: 16, lora_alpha: 32, lora_dropout: 0.05, target_modules: [q_proj, k_proj, v_proj, o_proj]}
+    training: {lr: 1.0e-4, epochs: 6, patience: 2, max_tokens: 2048}
+    pretraining: {epochs: 2, patience: 1}
+# The output of `choose` decides.
+chosen_llm: ministral
+llm_candidates:
+  granite:
+    checkpoint: ibm-granite/granite-4.1-8b
+    revision: 1504002f650e656a0a3789d99574df12e3e94ed0
+    licence: Apache-2.0
+    generator: AutoModelForCausalLM
+  ministral:
+    checkpoint: mistralai/Ministral-3-8B-Instruct-2512-BF16
+    revision: fb3313d27dd71163eb24636a1845883489b542f2
+    licence: Apache-2.0
+    generator: AutoModelForImageTextToText
+    # Its published tokenizer splits words with a wrong pattern unless this is set.
+    tokenizer: {fix_mistral_regex: true}
+choice:
+  documents: 200
+  characters: 1500
+timing_passages: 320
+question_batch: 16
+# logreg-cumulative as in baselines-cvds-v2.yaml.
+tier1:
+  models: [logreg]
+  encodings: [cumulative]
+  min_support: 3
+  inner_folds: 3
+  tfidf:
+    word_ngram: [1, 2]
+    char_ngram: [3, 5]
+    min_df: [1, 2]
+    max_df: [0.5, 1.0]
+  logreg:
+    grid: {C: [0.1, 1.0, 10.0]}
+# Fixed before the first run.
+criteria:
+  max_missed: {other software: 0.29, business and design: 0.25}
+  tier3_margin: -0.05
+families:
+  other software: [JavaScript, QA, QA Automation, DevOps, Java, .NET, Lead]
+  business and design: [Project Manager, Product Manager, Business Analyst, Marketing, Design, Support, HR]
+output: data/cv-private/runs
