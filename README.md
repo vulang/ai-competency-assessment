@@ -175,7 +175,7 @@ GitHub Actions runs backend/Testcontainers, frontend lint/tests/production build
 - [CV dataset datasheet](docs/cv-datasheet.md)
 - [CV annotation guide](docs/annotation-guide.md)
 - [Approved Appendices A/B](docs/appendix-a-b-v1.md)
-- [Appendix C draft: consent form and de-identification](docs/appendix-c-draft.md)
+- [Appendix C draft: consent form and de-identification](docs/appendix-c-draft.md) and the [completed form `consent-v1`](docs/appendix-c-v1.md)
 - [Methods: CV analysis, CTT and the IRT/CAT/BKT extension](docs/ml-methods.md)
 - [Generated PostgreSQL migration script](db/schema.sql) and [PII vault script](db/vault-schema.sql)
 

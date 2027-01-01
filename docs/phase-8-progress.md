@@ -56,8 +56,8 @@ first error. Tier 3 is skipped when it has no key (`CV_TIER3_API_KEY`), when the
 4. **Participants' CVs use Tier 1 until PII recall is verified.** The Phase 4 rule for sending source A text to an LLM
    also guards Tier 3. While `Cv:Annotation:RequirePiiVerification` is on (the default) and no verification for `pp-v1`
    has passed, the text stays local and the result is marked as a fallback (`llm_not_allowed`).
-5. **Consent text.** `consent-v1-draft` says that CVs that are not de-identified are never sent to third-party AI. It does
-   not say that de-identified text is sent to an LLM provider. Add this before publishing a form for use with Tier 3.
+5. **Consent text.** [`consent-v1`](appendix-c-v1.md) promises that participants' CVs are never sent to a third-party AI
+   service, not even as de-identified text. Under this form, only bundles without an LLM may be active.
 6. **Bundles are not uploaded in the browser.** They contain a pickled model, which can run code when loaded, so
    publishing needs MinIO credentials. The registry pins the manifest's SHA-256, and a changed bundle is refused.
 
