@@ -34,11 +34,12 @@ Format after Gebru et al., *Datasheets for Datasets*. Items in **[to fill]** are
 
 ## Collection
 
-- **Process:** participants upload PDF or DOCX at `/candidate/cv` after consenting to a published form (Appendix C); none did for this version. Public profiles are de-identified with the analysis pipeline before an LLM translates them. They are then rendered as DOCX and imported as source B with provenance: dataset, revision, licence, record ID, language, and translator model and prompt version. Imports of B/C/D go through the same preprocessing (`pp-v1`).
+- **Process:** participants upload PDF or DOCX at `/candidate/cv` after consenting to a published form ([Appendix C](appendix-c-v1.md)); none did for this version. Public profiles are de-identified with the analysis pipeline before an LLM translates them. They are then rendered as DOCX and imported as source B with provenance: dataset, revision, licence, record ID, language, and translator model and prompt version. Imports of B/C/D go through the same preprocessing (`pp-v1`).
 - **Period:** profiles posted on Djinni in 2020–2023; first sample drawn and translated on 2026-12-05, second on 2026-12-12; all 394 annotated by the LLMs under guide v4 on 2026-12-13 (the first sample earlier under v1–v3, from 2026-12-05); adjudicated from 2026-12-05 to 2026-12-13; test set reviewed from 2026-12-09 to 2026-12-12.
 - **Consent and withdrawal:**
   - withdrawal deletes the participant's CVs, annotations and account link;
-  - original files and replaced values are deleted 24 months after upload.
+  - participants' original files, replaced values and account link are deleted 6 months after upload (`consent-v1`); the files of imported documents (B, C, D) are deleted after 24 months;
+  - participants' CVs are never sent to a third-party AI service, not even as de-identified text, so the LLM annotators are not used for source A.
 
 ## Preprocessing and labelling
 
