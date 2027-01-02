@@ -34,7 +34,8 @@
         <span class="muted">Version {{ form()!.version }}</span>
     </section>
 
-    <section class="panel" *ngIf="canUpload()">
+    <section #zone class="panel" [class.dragging]="dragging()" *ngIf="canUpload()" (dragover)="dragOver($event)"
+        (dragleave)="dragLeave($event, zone)" (drop)="drop($event)">
         <div class="panel-header">
             <h2>Upload a CV</h2>
             <span class="muted">Consent version {{ state()!.consent?.formVersion }}</span>
@@ -44,9 +45,10 @@
             deleted automatically {{ form()!.retentionMonths }} months after upload.
         </p>
         <label class="btn btn-primary file-button" [class.disabled]="uploading()">
-            <input #file type="file" [accept]="acceptedTypes" [disabled]="uploading()" (change)="upload(file)">
+            <input #file type="file" [accept]="acceptedTypes" [disabled]="uploading()" (change)="choose(file)">
             {{ uploading() ? 'Uploading…' : 'Choose file' }}
         </label>
+        <span class="muted">or drop a file here</span>
     </section>
 
     <section class="panel" *ngIf="documents().length">

@@ -31,6 +31,11 @@ h1 {
     color: #2d3748;
     margin: 0 0 12px;
   }
+
+  &.dragging {
+    border-color: #3182ce;
+    background: #ebf8ff;
+  }
 }
 
 .panel-header {
