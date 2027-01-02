@@ -1,7 +1,7 @@
 # Phase 10 — Fairness, robustness, usability and thesis tables
 
 Status: **in progress (2026-12-26).** The software is built, and the fairness and robustness results of Tiers 0, 1 and 3 and Branch E are in.
-The phase is not complete: the expert ratings, the usability answers and Table 3.9 have no data yet; see
+The phase is not complete: the usability answers and Table 3.9 have no data yet, and the recommendations have one rater; see
 [Open points](#open-points). Thesis §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12.
 
 ## What was built
@@ -140,6 +140,16 @@ bundle were fitted on. For CRITICAL_THINKING and ETHICS all six items start from
 
 3. Set `runs.recommendations` in `configs/thesis-tables-cvds-v2.yaml` to that directory.
 
+**Result (2027-01-02).** All 42 lists were rated "Hợp lý" (100%, Wilson 95% CI 91.6–100%): 27 of 27 at level 0 and 15 of 15 at level 1.
+This does not show that the recommendations are good:
+
+- The only rater is the thesis author, who also built the system. No list was rated lower, so nothing points to a weakness.
+- The suggestions come from a fixed list of indicators, so the 42 items have only 16 different contents, and the 27 items at level 0 only
+  seven. The ratings are not independent, and the interval is too narrow.
+
+Against the gold labels, no list names an indicator that the labels already found in the same CV. All 27 groups at level 0 are also level 0
+in the gold labels; 3 of the 15 groups at level 1 are level 0 there.
+
 ## Repeating the robustness runs
 
 ```bash
@@ -167,10 +177,10 @@ All on 2026-12-25, on the development machine (Apple silicon, Docker).
 
 - **Table 3.9 and the SUS score need participants.** The study has none so far. Without them, the thesis has to present both as a
   demonstration.
-- The expert ratings of the recommendations, as described above.
+- A second, independent rater for the recommendations, as the result above shows.
 - **The institution detector of `pp-v1` has errors:** 47 of the 121 stored spans start inside a Vietnamese word, and some cover
   neighbouring words. The analysis trims them. A fix in `preprocessing/institutions.py` needs a new preprocessing version.
-- `docs/Luanvan_v8_18_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
+- `docs/Luanvan_v8_19_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
   reference (§3.6, details in Appendix K), the three improvement experiments with their negative results (§3.5, §3.7), `cv-bundle-v1.3` and its
   review threshold (§2.15, §3.11), fairness and robustness (§3.10), the research questions (§3.12), the conclusion and Appendices C, F and G.
   Table 3.9, the SUS score and Appendix I are still to be filled in. The release tag `thesis-v1.0` follows once the numbers are complete.
