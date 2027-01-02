@@ -1,8 +1,8 @@
 # Phase 10 — Fairness, robustness, usability and thesis tables
 
-Status: **in progress (2026-12-26).** The software is built, and the fairness and robustness results of Tiers 0, 1 and 3 and Branch E are in.
-The phase is not complete: the usability answers and Table 3.9 have no data yet, and the recommendations have one rater; see
-[Open points](#open-points). Thesis §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12.
+Status: **no participants; thesis scope narrowed (2027-01-02).** The software, the analyses, the generated tables and Appendices F, G, H, I
+and J are done. The comparison of CV and test and the usability survey have no data, so the thesis presents them as a design with a functional
+check. The recommendations have one rater; see [Open points](#open-points). Thesis §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12.
 
 ## What was built
 
@@ -163,10 +163,10 @@ PYTHONPATH=src .venv/bin/python -m cv_analyzer.research.sensitivity \
 
 ## Checks
 
-All on 2026-12-25, on the development machine (Apple silicon, Docker).
+On the development machine (Apple silicon, Docker). The test suites ran on 2027-01-02, the other checks on 2026-12-25.
 
-- **Backend:** 118 passed, including the survey against a real PostgreSQL container.
-- **Python:** 428 passed, 4 skipped. **Frontend:** 44 passed, and lint and the production build pass.
+- **Backend:** 119 passed, including the survey against a real PostgreSQL container.
+- **Python:** 275 passed, 2 skipped. **Frontend:** 45 passed, and lint and the production build pass.
 - **`verify-schema.sh`** passed.
 - **Compose acceptance** passed with freshly built images. The participant with two analysed CVs and a completed test answers the
   survey, and staff get the scores and a CSV without the comment.
@@ -175,12 +175,13 @@ All on 2026-12-25, on the development machine (Apple silicon, Docker).
 
 ## Open points
 
-- **Table 3.9 and the SUS score need participants.** The study has none so far. Without them, the thesis has to present both as a
-  demonstration.
+- **The comparison of CV and test and the SUS score need participants.** The study has none. Thesis v8.23 therefore narrows RQ4 and RQ5
+  (§4.2 of the introduction), replaces Table 3.9 with the conditions for a validation study (§3.9) and draws no conclusion on usability (§3.11).
 - A second, independent rater for the recommendations, as the result above shows.
 - **The institution detector of `pp-v1` has errors:** 47 of the 121 stored spans start inside a Vietnamese word, and some cover
   neighbouring words. The analysis trims them. A fix in `preprocessing/institutions.py` needs a new preprocessing version.
-- `docs/Luanvan_v8_20_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
+- `docs/Luanvan_v8_23_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
   reference (§3.6, details in Appendix K), the three improvement experiments with their negative results (§3.5, §3.7), `cv-bundle-v1.3` and its
-  review threshold (§2.15, §3.11), fairness and robustness (§3.10), the research questions (§3.12), the conclusion and Appendices C, F and G.
-  Table 3.9, the SUS score and Appendix I are still to be filled in. The release tag `thesis-v1.0` follows once the numbers are complete.
+  review threshold (§2.15, §3.11), fairness and robustness (§3.10), the research questions (§3.12), the conclusion, Appendices C and E–K and
+  63 cited references. Appendices A, B and D are listed but not written, the funding and contact lines of Appendix G need the owner, and
+  references [11], [17] and [61] need a check against the source. The release tag `thesis-v1.0` follows once these are complete.
