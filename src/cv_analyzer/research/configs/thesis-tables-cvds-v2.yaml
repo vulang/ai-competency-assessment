@@ -23,7 +23,7 @@ appendix_i:
   - {label: Tầng 1 (LR tích lũy), run: tier0-1, model: logreg-cumulative, name: logreg-cumulative}
   - {label: Tầng 2 (XLM-R + CORAL), run: tier2, model: xlmr-coral, name: xlmr-coral}
   - {label: Nhánh E, run: branch_e, model: hybrid-xlmr-bge-m3-sup, name: branch-e}
-  - {label: Tầng 3 (zero-shot), run: tier3, model: tier3-zero_shot, name: tier3-zero_shot}
+  - {label: LLM tham chiếu (zero-shot), run: tier3, model: tier3-zero_shot, name: tier3-zero_shot}
 without_data:
   Bảng 3.9: needs participants with a CV and a standard test; export it at /admin/integration
   Mục 3.11, SUS: needs survey answers; export them at /admin/usability
