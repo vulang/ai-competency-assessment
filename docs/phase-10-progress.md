@@ -183,5 +183,5 @@ On the development machine (Apple silicon, Docker). The test suites ran on 2027-
 - `docs/Luanvan_v8_24_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
   reference (§3.6, details in Appendix K), the three improvement experiments with their negative results (§3.5, §3.7), `cv-bundle-v1.3` and its
   review threshold (§2.15, §3.11), fairness and robustness (§3.10), the research questions (§3.12), the conclusion, Appendices A–K and
-  63 cited references. Appendix B needs a check against the English guide, and references [11], [17] and [61] need a check against the
-  source. The release tag `thesis-v1.0` follows once these are complete.
+  63 cited references. Appendix B needs a check against the English guide. The release tag `thesis-v1.0` follows once this is
+  complete.
