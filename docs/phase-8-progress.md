@@ -138,6 +138,12 @@ The columns on shown levels count levels 1–3 only. Tier 0 keeps its threshold 
 1–3 had evidence. In the service image, without network access, a made-up CV gave the same profile as on the development machine.
 The 25 CVs were used in the fit, so this is a check of the software.
 
+**Full path (2027-01-02).** One made-up Vietnamese DOCX went from the upload through the queue to the stored profile on the compose
+stack. Branch E answered at the first attempt without a fallback. All seven groups were equal to a direct call of the service with the
+same file: level, confidence, evidence and suggestions. The analysis took 2.5 s, and 9.9 s from request to stored result, because the
+service had just restarted and loaded the bundle from disk. The CV has one sentence each for CRITICAL_THINKING and ETHICS, and Branch E
+gave both groups level 0. One CV says nothing about accuracy.
+
 ## Checks
 
 All on 2026-12-24, on the development machine (Apple silicon, Docker).
