@@ -180,7 +180,7 @@ All on 2026-12-25, on the development machine (Apple silicon, Docker).
 - A second, independent rater for the recommendations, as the result above shows.
 - **The institution detector of `pp-v1` has errors:** 47 of the 121 stored spans start inside a Vietnamese word, and some cover
   neighbouring words. The analysis trims them. A fix in `preprocessing/institutions.py` needs a new preprocessing version.
-- `docs/Luanvan_v8_19_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
+- `docs/Luanvan_v8_20_CV_Test_SongSong.docx` is a draft for the owner's review: Branch E as the main method, the commercial LLM only as a
   reference (§3.6, details in Appendix K), the three improvement experiments with their negative results (§3.5, §3.7), `cv-bundle-v1.3` and its
   review threshold (§2.15, §3.11), fairness and robustness (§3.10), the research questions (§3.12), the conclusion and Appendices C, F and G.
   Table 3.9, the SUS score and Appendix I are still to be filled in. The release tag `thesis-v1.0` follows once the numbers are complete.
