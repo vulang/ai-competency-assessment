@@ -5,7 +5,7 @@ import { createEnvironmentInjector, runInInjectionContext, Injector, inject } fr
 import { FormBuilder } from '@angular/forms';
 import { HttpBackend, HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { CvService } from '../src/app/core/cv/cv.service';
 import { PredictionService } from '../src/app/core/cv/prediction.service';
 import { cvError, sectionBlocks, tokenSegments, uploadProblem } from '../src/app/core/cv/cv-display';
@@ -119,9 +119,9 @@ test('candidate page asks for every confirmation, then uploads, polls and withdr
     assert.equal(component.documents()[0].analysisStatus, 'Done');
 
     const input = { files: [new File(['x'], 'notes.txt')], value: 'notes.txt' } as unknown as HTMLInputElement;
-    component.upload(input);
+    component.choose(input);
     assert.match(component.error()!, /PDF and DOCX/);
-    component.upload({ files: [new File(['%PDF'], 'cv.pdf')], value: 'cv.pdf' } as unknown as HTMLInputElement);
+    component.choose({ files: [new File(['%PDF'], 'cv.pdf')], value: 'cv.pdf' } as unknown as HTMLInputElement);
     assert.deepEqual(calls[1], ['upload', 'cv.pdf']);
 
     globalThis.confirm = () => false;
@@ -132,6 +132,47 @@ test('candidate page asks for every confirmation, then uploads, polls and withdr
     assert.deepEqual(calls[2], ['withdraw']);
     assert.match(component.message()!, /1 CV/);
     assert.equal(component.canUpload(), false);
+  } finally { injector.destroy(); }
+});
+
+test('a CV dropped on the upload panel is checked and uploaded', () => {
+  const uploaded: string[] = [];
+  const response = new Subject<unknown>();
+  const injector = createEnvironmentInjector([{ provide: CvService, useValue: {
+    consent: () => of({ form, consent: { formVersion: 'consent-v1', acceptedAt: '' }, consentCurrent: true, maxUploadBytes: 1000 }),
+    list: () => of([]),
+    upload: (file: File) => { uploaded.push(file.name); return response; }
+  } }, { provide: PredictionService, useValue: {} }], Injector.NULL as any);
+  const drag = (files: File[], types = ['Files']) => {
+    const event = { dataTransfer: { files, types }, prevented: false, preventDefault() { this.prevented = true; } };
+    return event as unknown as DragEvent & { prevented: boolean };
+  };
+  const pdf = new File(['%PDF'], 'cv.pdf');
+  try {
+    const component = runInInjectionContext(injector, () => new CandidateCvComponent());
+    const text = drag([], ['text/plain']);
+    component.dragOver(text);
+    assert.deepEqual([text.prevented, component.dragging()], [false, false]);
+
+    component.dragOver(drag([]));
+    assert.equal(component.dragging(), true);
+    component.dragLeave({ relatedTarget: {} } as DragEvent, { contains: () => true } as unknown as HTMLElement);
+    assert.equal(component.dragging(), true); // still inside the panel, over a child element
+    component.dragLeave({ relatedTarget: null } as DragEvent, { contains: () => false } as unknown as HTMLElement);
+    assert.equal(component.dragging(), false);
+
+    component.drop(drag([pdf, pdf]));
+    assert.match(component.error()!, /one file/);
+    component.drop(drag([new File(['x'], 'notes.txt')]));
+    assert.match(component.error()!, /PDF and DOCX/);
+    assert.deepEqual(uploaded, []);
+
+    component.dragOver(drag([]));
+    component.drop(drag([pdf]));
+    assert.deepEqual([uploaded, component.dragging(), component.error()], [['cv.pdf'], false, null]);
+    const second = drag([pdf]);
+    component.drop(second); // the first upload is still running
+    assert.deepEqual([second.prevented, uploaded.length], [true, 1]);
   } finally { injector.destroy(); }
 });
 

@@ -39,6 +39,7 @@ export class CandidateCvComponent {
   language = signal<'vi' | 'en'>('vi');
   checked = signal<Set<string>>(new Set());
   uploading = signal(false);
+  dragging = signal(false);
   error = signal<string | null>(null);
   message = signal<string | null>(null);
 
@@ -88,10 +89,33 @@ export class CandidateCvComponent {
     });
   }
 
-  upload(input: HTMLInputElement): void {
+  choose(input: HTMLInputElement): void {
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (file) this.upload(file);
+  }
+
+  dragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    this.dragging.set(!this.uploading());
+  }
+
+  dragLeave(event: DragEvent, zone: HTMLElement): void {
+    if (!zone.contains(event.relatedTarget as Node | null)) this.dragging.set(false);
+  }
+
+  drop(event: DragEvent): void {
+    const files = event.dataTransfer?.files;
+    if (!files?.length) return;
+    event.preventDefault();
+    this.dragging.set(false);
+    if (this.uploading()) return;
+    if (files.length > 1) { this.clear(); this.error.set('Drop one file at a time.'); return; }
+    this.upload(files[0]);
+  }
+
+  upload(file: File): void {
     this.clear();
     const problem = uploadProblem(file, this.state()?.maxUploadBytes ?? 10 * 1024 * 1024);
     if (problem) { this.error.set(problem); return; }
