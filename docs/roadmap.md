@@ -490,7 +490,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 **Liên hệ luận văn:** §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12, Phụ lục F, G, I, J.
 
-**Trạng thái: Không có người tham gia, phạm vi luận văn được thu hẹp (2027-01-02).** Đã có phần mềm, các phân tích, bảng sinh tự động và các Phụ lục F, G, H, I, J. Phần đối chiếu CV với bài trắc nghiệm và phiếu SUS không có dữ liệu, nên luận văn v8.24 trình bày chúng như thiết kế kèm kiểm thử chức năng. Phụ lục A, B, D cũng đã có. Còn thiếu người chấm khuyến nghị thứ hai và thông tin tài trợ, liên hệ ở Phụ lục G. Chi tiết: [phase-10-progress.md](phase-10-progress.md).
+**Trạng thái: Không có người tham gia, phạm vi luận văn được thu hẹp (2027-01-02).** Đã có phần mềm, các phân tích, bảng sinh tự động và các Phụ lục F, G, H, I, J. Phần đối chiếu CV với bài trắc nghiệm và phiếu SUS không có dữ liệu, nên luận văn v8.24 trình bày chúng như thiết kế kèm kiểm thử chức năng. Phụ lục A, B, D cũng đã có. Còn thiếu người chấm khuyến nghị thứ hai. Chi tiết: [phase-10-progress.md](phase-10-progress.md).
 
 **Công việc**
 
