@@ -465,7 +465,7 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 ### Phase 9 — Tầng tích hợp CV × trắc nghiệm và khuyến nghị
 
-**Trạng thái: Hoàn thành ngày 2026-12-24.** Chủ dự án đã chấp nhận phase và các quyết định kèm theo; cả bốn job [CI](https://github.com/vulang/ai-competency-assessment/actions/runs/51598211467) đều đạt cho commit `1ac6357` của PR #13. Bảng 3.9 chưa có số liệu vì chưa có người tham gia nào có cả CV và bài trắc nghiệm. Chi tiết và các quyết định: [phase-9-progress.md](phase-9-progress.md).
+**Trạng thái: Hoàn thành ngày 2026-12-24.** Chủ dự án đã chấp nhận phase và các quyết định kèm theo; cả bốn job [CI](https://github.com/vulang/ai-competency-assessment/actions/runs/51598211467) đều đạt cho commit `1ac6357` của PR #13. Bảng 3.9 không có số liệu vì nghiên cứu không có người tham gia; §3.9 của luận văn v8.23 nêu các điều kiện để kiểm định thay cho bảng này. Chi tiết và các quyết định: [phase-9-progress.md](phase-9-progress.md).
 
 **Liên hệ luận văn:** §1.3.3, §2.12 (đoạn cuối), §2.15, §3.9.
 
@@ -490,14 +490,14 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 
 **Liên hệ luận văn:** §1.3.4, §1.6, §2.13, §3.1, §3.10–3.12, Phụ lục F, G, I, J.
 
-**Trạng thái: Đang thực hiện (2026-12-25).** Đã có phần mềm, phân tích chênh lệch giữa các nhóm nền và kết quả độ bền của Tầng 0, 1 và 3. Còn thiếu điểm chuyên gia cho khuyến nghị, phiếu SUS và người tham gia cho Bảng 3.9. Chi tiết: [phase-10-progress.md](phase-10-progress.md).
+**Trạng thái: Không có người tham gia, phạm vi luận văn được thu hẹp (2027-01-02).** Đã có phần mềm, các phân tích, bảng sinh tự động và các Phụ lục F, G, H, I, J. Phần đối chiếu CV với bài trắc nghiệm và phiếu SUS không có dữ liệu, nên luận văn v8.23 trình bày chúng như thiết kế kèm kiểm thử chức năng. Còn thiếu người chấm khuyến nghị thứ hai, Phụ lục A, B, D và thông tin tài trợ, liên hệ ở Phụ lục G. Chi tiết: [phase-10-progress.md](phase-10-progress.md).
 
 **Công việc**
 
-- [ ] **Fairness:** chênh lệch macro-F1/MAE theo nhóm nền (giới tính tự khai, năm tốt nghiệp, trường), chỉ báo cáo khi đủ mẫu; **phân tích proxy** bằng cách so sánh mô hình trên CV đã khử PII với CV đã loại thêm tên cơ sở đào tạo (dùng cấu hình của P3). Thuộc tính nền **không** được dùng làm đặc trưng.
+- [x] **Fairness:** chênh lệch macro-F1/MAE theo nhóm nền (giới tính tự khai, năm tốt nghiệp, trường), chỉ báo cáo khi đủ mẫu; **phân tích proxy** bằng cách so sánh mô hình trên CV đã khử PII với CV đã loại thêm tên cơ sở đào tạo (dùng cấu hình của P3). Thuộc tính nền **không** được dùng làm đặc trưng. — *Dữ liệu không có giới tính, năm tốt nghiệp và trường; thay bằng kinh nghiệm, trình độ tiếng Anh, ngôn ngữ và nhóm nghề.*
 - [x] **Độ bền:** nhiễu chính tả, bỏ dấu, đổi định dạng hoặc thứ tự section; phương sai qua seed; độ ổn định của LLM.
-- [ ] **Giải thích:** chuyên gia chấm mức hợp lý của span và khuyến nghị trên một mẫu ngẫu nhiên.
-- [ ] **Khả dụng:** tích hợp bảng hỏi **SUS** (10 câu) và phản hồi định tính vào UI; tính điểm SUS; kiểm thử chức năng theo checklist ở §3.11.
+- [ ] **Giải thích:** chuyên gia chấm mức hợp lý của span và khuyến nghị trên một mẫu ngẫu nhiên. — *Đã chấm 48 span và 42 danh sách khuyến nghị; khuyến nghị mới có một người chấm là tác giả.*
+- [ ] **Khả dụng:** tích hợp bảng hỏi **SUS** (10 câu) và phản hồi định tính vào UI; tính điểm SUS; kiểm thử chức năng theo checklist ở §3.11. — *Đã có phần mềm và kiểm thử; không có người tham gia trả lời, nên luận văn không kết luận về tính khả dụng.*
 - [x] **Vận hành:** dashboard p50/p95 latency, tỷ lệ lỗi parsing, tỷ lệ fallback, chi phí LLM.
 - [ ] **Đóng gói luận văn:**
   - Script `make thesis-tables` tái tạo mọi bảng "[Cập nhật]" của Chương 3 từ manifest và model đã khóa. — *Đã có; các bảng chưa có dữ liệu được liệt kê trong `index.md`.*
@@ -535,8 +535,8 @@ Chi tiết: [phase-4-progress.md](phase-4-progress.md).
 | RQ1 | Độ nhất trí gán nhãn | P1, P4 |
 | RQ2 | So sánh các tầng mô hình | P5, P6, P7 |
 | RQ3 | Đóng góp của nhánh E | P7 |
-| RQ4 | So sánh và tích hợp CV × trắc nghiệm | P2, P9 |
-| RQ5 | Thiên lệch, giải thích, khả dụng | P8, P10 |
+| RQ4 | Thiết kế đối chiếu CV × trắc nghiệm và điều kiện kiểm định | P2, P9 |
+| RQ5 | Thiên lệch và dẫn chiếu bằng chứng | P8, P10 |
 
 ---
 
